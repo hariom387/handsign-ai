@@ -1,1671 +1,2243 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>HandSign AI — Real-Time Gesture Recognition</title>
-  <meta name="description" content="Real-time hand gesture recognition powered by MediaPipe and your webcam. Detect peace, thumbs up, fist, and more gestures instantly."/>
-  <link rel="preconnect" href="https://fonts.googleapis.com"/>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
-
-  <!-- MediaPipe CDN -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HandSign AI — Premium Gesture Recognition</title>
+  <meta name="description" content="Real-time hand gesture recognition with trainer mode, speed test, RPS game, and analytics — powered by MediaPipe." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
 
   <style>
-    /* ============================================================
-       CSS CUSTOM PROPERTIES — Design Tokens
-       ============================================================ */
-    :root {
-      --bg-primary:    #070b14;
-      --bg-secondary:  #0d1525;
-      --bg-card:       rgba(13, 21, 37, 0.7);
-      --glass-border:  rgba(99, 179, 255, 0.12);
-      --glass-shadow:  0 8px 40px rgba(0, 0, 0, 0.5);
-
-      --neon-cyan:     #00e5ff;
-      --neon-purple:   #b44fff;
-      --neon-green:    #39ff14;
-      --neon-pink:     #ff2d7a;
-      --neon-orange:   #ff7b00;
-
-      --text-primary:  #e8f0fe;
-      --text-muted:    #7289a8;
-      --text-dim:      #3d5170;
-
-      --radius-sm:  8px;
-      --radius-md:  14px;
-      --radius-lg:  20px;
-      --radius-xl:  28px;
-
-      --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    /* ============================================================
-       RESET & BASE
-       ============================================================ */
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-
-    html { scroll-behavior: smooth; }
-
-    body {
-      font-family: 'Outfit', sans-serif;
-      background: var(--bg-primary);
-      color: var(--text-primary);
-      min-height: 100vh;
-      overflow-x: hidden;
-      background-image:
-        radial-gradient(ellipse 80% 60% at 20% -10%, rgba(0, 229, 255, 0.06) 0%, transparent 60%),
-        radial-gradient(ellipse 60% 50% at 80% 110%, rgba(180, 79, 255, 0.07) 0%, transparent 60%);
-    }
-
-    /* ============================================================
-       ANIMATED BACKGROUND GRID
-       ============================================================ */
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background-image:
-        linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
-      background-size: 48px 48px;
-      pointer-events: none;
-      z-index: 0;
-    }
-
-    /* ============================================================
-       GLASSMORPHISM CARD MIXIN
-       ============================================================ */
-    .glass {
-      background: var(--bg-card);
-      border: 1px solid var(--glass-border);
-      backdrop-filter: blur(20px);
-      -webkit-backdrop-filter: blur(20px);
-      box-shadow: var(--glass-shadow);
-    }
-
-    /* ============================================================
-       SCROLLBAR
-       ============================================================ */
-    ::-webkit-scrollbar { width: 6px; }
-    ::-webkit-scrollbar-track { background: var(--bg-secondary); }
-    ::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 3px; }
-
-    /* ============================================================
-       HEADER
-       ============================================================ */
-    header {
-      position: relative;
-      z-index: 10;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 18px 32px;
-      border-bottom: 1px solid var(--glass-border);
-      background: rgba(7, 11, 20, 0.85);
-      backdrop-filter: blur(20px);
-    }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-    }
-
-    .logo-icon {
-      font-size: 2rem;
-      filter: drop-shadow(0 0 10px var(--neon-cyan));
-      animation: float 3s ease-in-out infinite;
-    }
-
-    @keyframes float {
-      0%, 100% { transform: translateY(0); }
-      50%       { transform: translateY(-5px); }
-    }
-
-    .logo-text {
-      font-size: 1.5rem;
-      font-weight: 800;
-      background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      letter-spacing: -0.5px;
-    }
-
-    .logo-sub {
-      font-size: 0.7rem;
-      color: var(--text-muted);
-      font-weight: 400;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-    }
-
-    .header-controls {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-
-    /* ============================================================
-       BUTTONS
-       ============================================================ */
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 18px;
-      border-radius: var(--radius-sm);
-      border: 1px solid var(--glass-border);
-      background: rgba(255,255,255,0.04);
-      color: var(--text-primary);
-      font-family: 'Outfit', sans-serif;
-      font-size: 0.82rem;
-      font-weight: 500;
-      cursor: pointer;
-      transition: var(--transition);
-      white-space: nowrap;
-      user-select: none;
-    }
-
-    .btn:hover {
-      border-color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.08);
-      box-shadow: 0 0 15px rgba(0, 229, 255, 0.15);
-      transform: translateY(-1px);
-    }
-
-    .btn:active { transform: translateY(0); }
-
-    .btn.active {
-      border-color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.15);
-      color: var(--neon-cyan);
-    }
-
-    .btn-accent {
-      background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
-      border: none;
-      color: #000;
-      font-weight: 700;
-    }
-
-    .btn-accent:hover {
-      box-shadow: 0 0 25px rgba(0, 229, 255, 0.4);
-      transform: translateY(-2px);
-    }
-
-    /* ============================================================
-       STATUS BADGE
-       ============================================================ */
-    .status-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      border: 1px solid;
-      transition: var(--transition);
-    }
-
-    .status-badge.loading {
-      border-color: var(--neon-orange);
-      color: var(--neon-orange);
-      background: rgba(255, 123, 0, 0.08);
-    }
-
-    .status-badge.ready {
-      border-color: var(--neon-green);
-      color: var(--neon-green);
-      background: rgba(57, 255, 20, 0.08);
-    }
-
-    .status-badge.error {
-      border-color: var(--neon-pink);
-      color: var(--neon-pink);
-      background: rgba(255, 45, 122, 0.08);
-    }
-
-    .status-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: currentColor;
-    }
-
-    .status-badge.loading .status-dot {
-      animation: pulse 1s ease-in-out infinite;
-    }
-
-    @keyframes pulse {
-      0%, 100% { opacity: 1; transform: scale(1); }
-      50%       { opacity: 0.4; transform: scale(0.8); }
-    }
-
-    /* ============================================================
-       MAIN LAYOUT
-       ============================================================ */
-    main {
-      position: relative;
-      z-index: 1;
-      display: grid;
-      grid-template-columns: 1fr 380px;
-      grid-template-rows: auto auto;
-      gap: 20px;
-      padding: 24px 32px;
-      max-width: 1400px;
-      margin: 0 auto;
-    }
-
-    /* ============================================================
-       WEBCAM PANEL
-       ============================================================ */
-    .webcam-panel {
-      grid-column: 1;
-      grid-row: 1 / 3;
-      border-radius: var(--radius-xl);
-      overflow: hidden;
-      position: relative;
-    }
-
-    .webcam-wrapper {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      background: #000;
-      border-radius: var(--radius-xl);
-      overflow: hidden;
-    }
-
-    #inputVideo {
-      position: absolute;
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scaleX(-1); /* mirror by default */
-    }
-
-    #outputCanvas {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      transform: scaleX(-1);
-    }
-
-    .webcam-wrapper.mirrored #inputVideo,
-    .webcam-wrapper.mirrored #outputCanvas {
-      transform: scaleX(1);
-    }
-
-    /* Neon border glow on webcam */
-    .webcam-wrapper::after {
-      content: '';
-      position: absolute;
-      inset: -1px;
-      border-radius: inherit;
-      border: 1.5px solid;
-      border-image: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple)) 1;
-      pointer-events: none;
-    }
-
-    /* Corner decorations */
-    .corner {
-      position: absolute;
-      width: 24px;
-      height: 24px;
-      border-color: var(--neon-cyan);
-      border-style: solid;
-      z-index: 10;
-    }
-
-    .corner-tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 4px 0 0 0; }
-    .corner-tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; border-radius: 0 4px 0 0; }
-    .corner-bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; border-radius: 0 0 0 4px; }
-    .corner-br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; }
-
-    /* FPS Counter */
-    .fps-badge {
-      position: absolute;
-      bottom: 14px;
-      left: 14px;
-      z-index: 20;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(0,0,0,0.6);
-      border: 1px solid var(--glass-border);
-      color: var(--neon-cyan);
-    }
-
-    /* Hand count badge */
-    .hand-count-badge {
-      position: absolute;
-      bottom: 14px;
-      right: 14px;
-      z-index: 20;
-      font-family: 'JetBrains Mono', monospace;
-      font-size: 0.7rem;
-      padding: 4px 10px;
-      border-radius: 999px;
-      background: rgba(0,0,0,0.6);
-      border: 1px solid var(--glass-border);
-      color: var(--neon-purple);
-    }
-
-    /* No camera overlay */
-    .no-camera-overlay {
-      position: absolute;
-      inset: 0;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 12px;
-      background: rgba(7, 11, 20, 0.9);
-      color: var(--text-muted);
-      font-size: 0.9rem;
-      z-index: 50;
-      border-radius: inherit;
-    }
-
-    .no-camera-overlay .icon { font-size: 3rem; }
-
-    /* ============================================================
-       RIGHT PANEL — GESTURE DISPLAY
-       ============================================================ */
-    .gesture-panel {
-      grid-column: 2;
-      grid-row: 1;
-      border-radius: var(--radius-xl);
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 20px;
-    }
-
-    .panel-title {
-      font-size: 0.7rem;
-      font-weight: 600;
-      letter-spacing: 3px;
-      text-transform: uppercase;
-      color: var(--text-muted);
-      align-self: flex-start;
-    }
-
-    /* Gesture Emoji Display */
-    .gesture-emoji-wrap {
-      position: relative;
-      width: 130px;
-      height: 130px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-
-    /* SVG confidence ring */
-    .confidence-ring-svg {
-      position: absolute;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      transform: rotate(-90deg);
-    }
-
-    .ring-bg {
-      fill: none;
-      stroke: rgba(255,255,255,0.05);
-      stroke-width: 4;
-    }
-
-    .ring-fg {
-      fill: none;
-      stroke: url(#ringGradient);
-      stroke-width: 4;
-      stroke-linecap: round;
-      stroke-dasharray: 345;
-      stroke-dashoffset: 345;
-      transition: stroke-dashoffset 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-    }
-
-    .gesture-emoji {
-      font-size: 3.5rem;
-      z-index: 1;
-      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-      filter: drop-shadow(0 0 20px rgba(0, 229, 255, 0.3));
-    }
-
-    .gesture-emoji.pop {
-      animation: emojiPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-
-    @keyframes emojiPop {
-      0%   { transform: scale(0.6); }
-      60%  { transform: scale(1.2); }
-      100% { transform: scale(1); }
-    }
-
-    /* Gesture Name */
-    .gesture-name {
-      font-size: 1.6rem;
-      font-weight: 700;
-      text-align: center;
-      background: linear-gradient(135deg, #fff 0%, var(--neon-cyan) 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      background-clip: text;
-      min-height: 2.2rem;
-      transition: var(--transition);
-    }
-
-    /* Confidence bar */
-    .confidence-wrap {
-      width: 100%;
-    }
-
-    .confidence-header {
-      display: flex;
-      justify-content: space-between;
-      font-size: 0.75rem;
-      color: var(--text-muted);
-      margin-bottom: 6px;
-    }
-
-    .confidence-pct {
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--neon-cyan);
-      font-weight: 600;
-    }
-
-    .confidence-bar-track {
-      width: 100%;
-      height: 6px;
-      background: rgba(255,255,255,0.05);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .confidence-bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
-      transition: width 0.3s ease;
-      box-shadow: 0 0 8px var(--neon-cyan);
-    }
-
-    /* Gesture tags for both hands */
-    .hand-labels {
-      display: flex;
-      gap: 10px;
-      width: 100%;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-
-    .hand-label {
-      padding: 6px 14px;
-      border-radius: 999px;
-      font-size: 0.78rem;
-      font-weight: 600;
-      border: 1px solid;
-    }
-
-    .hand-label.left {
-      border-color: var(--neon-cyan);
-      color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.08);
-    }
-
-    .hand-label.right {
-      border-color: var(--neon-purple);
-      color: var(--neon-purple);
-      background: rgba(180, 79, 255, 0.08);
-    }
-
-    /* ============================================================
-       HISTORY PANEL
-       ============================================================ */
-    .history-panel {
-      grid-column: 2;
-      grid-row: 2;
-      border-radius: var(--radius-xl);
-      padding: 20px;
-    }
-
-    .history-list {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .history-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      padding: 10px 14px;
-      border-radius: var(--radius-md);
-      background: rgba(255,255,255,0.03);
-      border: 1px solid var(--glass-border);
-      transition: var(--transition);
-      animation: slideIn 0.3s ease;
-    }
-
-    @keyframes slideIn {
-      from { opacity: 0; transform: translateX(20px); }
-      to   { opacity: 1; transform: translateX(0); }
-    }
-
-    .history-item:hover {
-      border-color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.04);
-    }
-
-    .history-emoji { font-size: 1.3rem; }
-
-    .history-info { flex: 1; }
-
-    .history-gesture-name {
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text-primary);
-    }
-
-    .history-time {
-      font-size: 0.7rem;
-      color: var(--text-muted);
-      font-family: 'JetBrains Mono', monospace;
-    }
-
-    .history-conf {
-      font-size: 0.72rem;
-      font-family: 'JetBrains Mono', monospace;
-      color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.08);
-      padding: 2px 8px;
-      border-radius: 999px;
-      border: 1px solid rgba(0, 229, 255, 0.2);
-    }
-
-    .history-empty {
-      text-align: center;
-      color: var(--text-dim);
-      font-size: 0.82rem;
-      padding: 20px 0;
-    }
-
-    /* ============================================================
-       BOTTOM ROW — RPS GAME + GESTURE GUIDE
-       ============================================================ */
-    .bottom-row {
-      grid-column: 1 / 3;
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-    }
-
-    /* ============================================================
-       ROCK PAPER SCISSORS GAME
-       ============================================================ */
-    .rps-panel {
-      border-radius: var(--radius-xl);
-      padding: 24px;
-    }
-
-    .rps-arena {
-      display: flex;
-      align-items: center;
-      justify-content: space-around;
-      margin: 20px 0;
-      gap: 16px;
-    }
-
-    .rps-player {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .rps-label {
-      font-size: 0.72rem;
-      font-weight: 600;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      color: var(--text-muted);
-    }
-
-    .rps-emoji-box {
-      width: 80px;
-      height: 80px;
-      border-radius: var(--radius-lg);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 2.4rem;
-      border: 1px solid var(--glass-border);
-      background: rgba(255,255,255,0.03);
-      transition: var(--transition);
-    }
-
-    .rps-emoji-box.you { border-color: rgba(0, 229, 255, 0.3); }
-    .rps-emoji-box.ai  { border-color: rgba(180, 79, 255, 0.3); }
-
-    .rps-vs {
-      font-size: 1.1rem;
-      font-weight: 800;
-      color: var(--text-muted);
-    }
-
-    .rps-result {
-      text-align: center;
-      font-size: 1.1rem;
-      font-weight: 700;
-      min-height: 1.6rem;
-      transition: var(--transition);
-    }
-
-    .rps-result.win  { color: var(--neon-green); }
-    .rps-result.lose { color: var(--neon-pink); }
-    .rps-result.draw { color: var(--neon-orange); }
-
-    .rps-score {
-      display: flex;
-      justify-content: center;
-      gap: 24px;
-      margin-top: 8px;
-    }
-
-    .rps-score-item {
-      text-align: center;
-    }
-
-    .rps-score-val {
-      font-size: 1.6rem;
-      font-weight: 800;
-      font-family: 'JetBrains Mono', monospace;
-    }
-
-    .rps-score-key {
-      font-size: 0.68rem;
-      color: var(--text-muted);
-      text-transform: uppercase;
-      letter-spacing: 2px;
-    }
-
-    .score-win  { color: var(--neon-green); }
-    .score-lose { color: var(--neon-pink); }
-    .score-draw { color: var(--neon-orange); }
-
-    .rps-hint {
-      text-align: center;
-      font-size: 0.78rem;
-      color: var(--text-dim);
-      margin-top: 10px;
-    }
-
-    /* ============================================================
-       GESTURE REFERENCE GUIDE
-       ============================================================ */
-    .guide-panel {
-      border-radius: var(--radius-xl);
-      padding: 24px;
-    }
-
-    .gesture-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-top: 14px;
-    }
-
-    .gesture-chip {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      padding: 12px 8px;
-      border-radius: var(--radius-md);
-      border: 1px solid var(--glass-border);
-      background: rgba(255,255,255,0.02);
-      cursor: default;
-      transition: var(--transition);
-    }
-
-    .gesture-chip:hover {
-      border-color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.04);
-      transform: translateY(-2px);
-    }
-
-    .gesture-chip.active-gesture {
-      border-color: var(--neon-cyan);
-      background: rgba(0, 229, 255, 0.1);
-      box-shadow: 0 0 14px rgba(0, 229, 255, 0.15);
-    }
-
-    .gesture-chip-emoji { font-size: 1.6rem; }
-
-    .gesture-chip-name {
-      font-size: 0.62rem;
-      font-weight: 600;
-      text-align: center;
-      color: var(--text-muted);
-      line-height: 1.2;
-    }
-
-    /* ============================================================
-       TOAST NOTIFICATION
-       ============================================================ */
-    #toast-container {
-      position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      pointer-events: none;
-    }
-
-    .toast {
-      padding: 10px 20px;
-      border-radius: var(--radius-md);
-      background: rgba(13, 21, 37, 0.95);
-      border: 1px solid var(--neon-cyan);
-      color: var(--neon-cyan);
-      font-size: 0.82rem;
-      font-weight: 600;
-      backdrop-filter: blur(20px);
-      animation: toastIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-      box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
-    }
-
-    @keyframes toastIn {
-      from { opacity: 0; transform: translateY(20px) scale(0.9); }
-      to   { opacity: 1; transform: translateY(0) scale(1); }
-    }
-
-    /* ============================================================
-       RESPONSIVE
-       ============================================================ */
-    @media (max-width: 900px) {
-      main {
-        grid-template-columns: 1fr;
-        grid-template-rows: auto;
-        padding: 16px;
-        gap: 16px;
-      }
-
-      .webcam-panel,
-      .gesture-panel,
-      .history-panel {
-        grid-column: 1;
-        grid-row: auto;
-      }
-
-      .bottom-row {
-        grid-column: 1;
-        grid-template-columns: 1fr;
-      }
-
-      header {
-        padding: 14px 18px;
-        flex-wrap: wrap;
-        gap: 12px;
-      }
-
-      .gesture-grid { grid-template-columns: repeat(4, 1fr); }
-    }
-
-    @media (max-width: 480px) {
-      .gesture-grid { grid-template-columns: repeat(3, 1fr); }
-      .header-controls { flex-wrap: wrap; }
-      .logo-sub { display: none; }
-    }
-
-    /* ============================================================
-       LOADING SCREEN
-       ============================================================ */
-    #loading-screen {
-      position: fixed;
-      inset: 0;
-      background: var(--bg-primary);
-      z-index: 9998;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      gap: 20px;
-      transition: opacity 0.6s ease;
-    }
-
-    #loading-screen.hidden {
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    .loader-ring {
-      width: 60px;
-      height: 60px;
-      border: 3px solid rgba(0, 229, 255, 0.15);
-      border-top-color: var(--neon-cyan);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-
-    @keyframes spin { to { transform: rotate(360deg); } }
-
-    .loader-text {
-      font-size: 0.85rem;
-      color: var(--text-muted);
-      font-weight: 500;
-    }
-
-    .loader-dots::after {
-      content: '';
-      animation: dots 1.5s steps(3, end) infinite;
-    }
-
-    @keyframes dots {
-      0%   { content: ''; }
-      33%  { content: '.'; }
-      66%  { content: '..'; }
-      100% { content: '...'; }
-    }
-
-    /* Screenshot flash */
-    .flash-overlay {
-      position: fixed;
-      inset: 0;
-      background: white;
-      z-index: 9997;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.05s ease;
-    }
-
-    .flash-overlay.flash {
-      opacity: 0.8;
-    }
+/* ═══════════════════════════════════════════════════════════════
+   DESIGN TOKENS
+═══════════════════════════════════════════════════════════════ */
+:root {
+  --bg0: #030810;
+  --bg1: #080f1f;
+  --bg2: #0d1630;
+  --card: rgba(8,15,31,0.75);
+  --card-b: rgba(0,229,255,0.1);
+  --card-glow: 0 0 40px rgba(0,229,255,0.04);
+  --glass: rgba(255,255,255,0.03);
+  --glass-b: rgba(255,255,255,0.07);
+
+  --c1: #00e5ff;   /* electric cyan */
+  --c2: #a855f7;   /* electric purple */
+  --c3: #f0abfc;   /* lavender */
+  --green: #10b981;
+  --red: #ef4444;
+  --orange: #f59e0b;
+  --pink: #ec4899;
+
+  --t1: #e8f0fe;
+  --t2: #8ca0c0;
+  --t3: #3d526e;
+
+  --r1: 8px;
+  --r2: 14px;
+  --r3: 20px;
+  --r4: 28px;
+
+  --ease: cubic-bezier(.4,0,.2,1);
+  --spring: cubic-bezier(.34,1.56,.64,1);
+  --tr: .3s var(--ease);
+
+  --header-h: 64px;
+  --tab-h: 52px;
+  --bottom-h: 48px;
+}
+
+/* Light mode */
+[data-theme="light"] {
+  --bg0: #f0f4ff;
+  --bg1: #e8edfa;
+  --bg2: #dde5f7;
+  --card: rgba(255,255,255,0.75);
+  --card-b: rgba(0,180,200,0.15);
+  --glass: rgba(0,0,0,0.02);
+  --glass-b: rgba(0,0,0,0.08);
+  --t1: #0f172a;
+  --t2: #475569;
+  --t3: #94a3b8;
+  --c1: #0284c7;
+  --c2: #7c3aed;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESET & BASE
+═══════════════════════════════════════════════════════════════ */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{height:100%;scroll-behavior:smooth}
+body{
+  font-family:'Outfit',sans-serif;
+  background:var(--bg0);
+  color:var(--t1);
+  min-height:100vh;
+  overflow-x:hidden;
+  transition:background .4s var(--ease),color .4s var(--ease);
+}
+::-webkit-scrollbar{width:5px}
+::-webkit-scrollbar-track{background:var(--bg1)}
+::-webkit-scrollbar-thumb{background:var(--c1);border-radius:3px}
+button{font-family:'Outfit',sans-serif;cursor:pointer}
+input{font-family:'Outfit',sans-serif}
+
+/* ═══════════════════════════════════════════════════════════════
+   PARTICLES BACKGROUND
+═══════════════════════════════════════════════════════════════ */
+#particles-canvas{
+  position:fixed;inset:0;z-index:0;
+  pointer-events:none;opacity:.6;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   LOADING SCREEN
+═══════════════════════════════════════════════════════════════ */
+#loading-screen{
+  position:fixed;inset:0;z-index:9000;
+  background:var(--bg0);
+  display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:24px;
+  transition:opacity .6s var(--ease);
+}
+#loading-screen.fade{opacity:0;pointer-events:none}
+.ld-logo{font-size:4rem;animation:float 2s ease-in-out infinite;filter:drop-shadow(0 0 20px var(--c1))}
+.ld-title{font-size:1.8rem;font-weight:800;background:linear-gradient(135deg,var(--c1),var(--c2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.ld-msg{font-size:.85rem;color:var(--t2);min-height:1.2em;transition:var(--tr)}
+.ld-bar-track{width:280px;height:4px;background:rgba(255,255,255,.06);border-radius:999px;overflow:hidden}
+.ld-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--c1),var(--c2));width:0%;transition:width .4s var(--ease);box-shadow:0 0 10px var(--c1)}
+
+/* ═══════════════════════════════════════════════════════════════
+   TUTORIAL OVERLAY
+═══════════════════════════════════════════════════════════════ */
+#tutorial{
+  position:fixed;inset:0;z-index:8000;
+  background:rgba(3,8,16,.92);
+  backdrop-filter:blur(12px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:32px;
+  transition:opacity .5s var(--ease);
+}
+#tutorial.hidden{opacity:0;pointer-events:none}
+.tut-card{
+  background:var(--card);border:1px solid var(--glass-b);
+  border-radius:var(--r4);padding:40px 48px;max-width:480px;
+  text-align:center;
+  box-shadow:0 0 60px rgba(0,229,255,.08),inset 0 1px 0 rgba(255,255,255,.05);
+}
+.tut-step-badge{font-size:.7rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--c1);margin-bottom:16px}
+.tut-emoji{font-size:4rem;margin-bottom:12px;display:block;animation:float 2s ease-in-out infinite}
+.tut-heading{font-size:1.5rem;font-weight:800;color:var(--t1);margin-bottom:8px}
+.tut-body{font-size:.9rem;color:var(--t2);line-height:1.6}
+.tut-dots{display:flex;gap:8px;justify-content:center}
+.tut-dot{width:8px;height:8px;border-radius:50%;background:var(--t3);transition:var(--tr)}
+.tut-dot.active{background:var(--c1);box-shadow:0 0 8px var(--c1)}
+.tut-nav{display:flex;gap:12px}
+
+/* ═══════════════════════════════════════════════════════════════
+   CAMERA ERROR STATE
+═══════════════════════════════════════════════════════════════ */
+#cam-error{
+  position:absolute;inset:0;z-index:20;
+  display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;
+  background:rgba(3,8,16,.95);border-radius:inherit;text-align:center;padding:32px;
+}
+#cam-error .err-icon{font-size:4rem;filter:grayscale(1)}
+#cam-error h3{font-size:1.2rem;font-weight:700;color:var(--red)}
+#cam-error p{font-size:.82rem;color:var(--t2);max-width:280px;line-height:1.6}
+.err-steps{text-align:left;font-size:.78rem;color:var(--t2);line-height:2}
+.err-steps b{color:var(--c1)}
+
+/* ═══════════════════════════════════════════════════════════════
+   HEADER
+═══════════════════════════════════════════════════════════════ */
+header{
+  position:relative;z-index:100;
+  height:var(--header-h);
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;
+  background:rgba(3,8,16,.85);
+  backdrop-filter:blur(24px);
+  border-bottom:1px solid var(--glass-b);
+}
+.logo{display:flex;align-items:center;gap:10px;flex-shrink:0}
+.logo-icon{
+  font-size:1.8rem;
+  filter:drop-shadow(0 0 10px var(--c1));
+  transition:transform .3s var(--spring),filter .3s;
+}
+.logo-icon.pulse{
+  animation:logoPulse .5s var(--spring);
+}
+@keyframes logoPulse{0%{transform:scale(1)}50%{transform:scale(1.3)}100%{transform:scale(1)}}
+.logo-text{font-size:1.25rem;font-weight:800;background:linear-gradient(135deg,var(--c1),var(--c2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;letter-spacing:-.5px}
+.logo-version{font-size:.6rem;color:var(--t3);font-weight:500;letter-spacing:2px;text-transform:uppercase}
+
+/* Mode Tabs */
+.mode-tabs{
+  display:flex;gap:4px;
+  background:rgba(255,255,255,.03);
+  border:1px solid var(--glass-b);
+  border-radius:var(--r2);
+  padding:4px;
+}
+.tab-btn{
+  display:flex;align-items:center;gap:6px;
+  padding:7px 14px;border-radius:var(--r1);
+  border:none;background:none;
+  color:var(--t2);font-size:.78rem;font-weight:600;
+  transition:var(--tr);white-space:nowrap;
+}
+.tab-btn:hover{color:var(--t1);background:rgba(255,255,255,.04)}
+.tab-btn.active{
+  background:linear-gradient(135deg,rgba(0,229,255,.15),rgba(168,85,247,.15));
+  color:var(--c1);
+  box-shadow:0 0 12px rgba(0,229,255,.12);
+}
+.tab-icon{font-size:.95rem}
+
+/* Header Controls */
+.hdr-controls{display:flex;gap:8px;align-items:center;flex-shrink:0}
+.icon-btn{
+  width:36px;height:36px;border-radius:var(--r1);
+  border:1px solid var(--glass-b);background:var(--glass);
+  color:var(--t2);font-size:1rem;display:flex;align-items:center;justify-content:center;
+  transition:var(--tr);position:relative;
+}
+.icon-btn:hover{border-color:var(--c1);background:rgba(0,229,255,.08);color:var(--c1);box-shadow:0 0 12px rgba(0,229,255,.15)}
+.icon-btn.active{border-color:var(--c1);background:rgba(0,229,255,.12);color:var(--c1)}
+.status-pill{
+  display:flex;align-items:center;gap:6px;padding:6px 12px;
+  border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid;
+}
+.s-loading{border-color:var(--orange);color:var(--orange);background:rgba(245,158,11,.08)}
+.s-ready{border-color:var(--green);color:var(--green);background:rgba(16,185,129,.08)}
+.s-error{border-color:var(--red);color:var(--red);background:rgba(239,68,68,.08)}
+.s-dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+.s-loading .s-dot{animation:blink 1s ease-in-out infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ═══════════════════════════════════════════════════════════════
+   MAIN LAYOUT
+═══════════════════════════════════════════════════════════════ */
+#app{
+  position:relative;z-index:1;
+  display:grid;
+  grid-template-columns:1fr 390px;
+  gap:16px;
+  padding:16px 24px;
+  min-height:calc(100vh - var(--header-h) - var(--bottom-h));
+}
+
+/* ═══════════════════════════════════════════════════════════════
+   WEBCAM PANEL
+═══════════════════════════════════════════════════════════════ */
+.webcam-panel{
+  background:var(--card);border:1px solid var(--card-b);
+  border-radius:var(--r4);overflow:hidden;
+  box-shadow:var(--card-glow),inset 0 1px 0 rgba(255,255,255,.04);
+  position:relative;
+}
+.cam-inner{position:relative;width:100%;aspect-ratio:4/3;background:#000;border-radius:var(--r4);overflow:hidden}
+
+/* scan line animation */
+.cam-inner::before{
+  content:'';position:absolute;left:0;right:0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--c1),transparent);
+  z-index:10;top:-2px;opacity:.6;
+  animation:scanLine 4s ease-in-out infinite;
+}
+@keyframes scanLine{0%,100%{top:0}50%{top:100%}}
+
+#inputVideo{position:absolute;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#outputCanvas{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
+.cam-inner.unmirrored #inputVideo,
+.cam-inner.unmirrored #outputCanvas{transform:scaleX(1)}
+
+/* Corner HUD decorators */
+.hud-corner{position:absolute;width:20px;height:20px;border-color:var(--c1);border-style:solid;z-index:15}
+.hud-tl{top:10px;left:10px;border-width:2px 0 0 2px;border-radius:3px 0 0 0}
+.hud-tr{top:10px;right:10px;border-width:2px 2px 0 0;border-radius:0 3px 0 0}
+.hud-bl{bottom:10px;left:10px;border-width:0 0 2px 2px;border-radius:0 0 0 3px}
+.hud-br{bottom:10px;right:10px;border-width:0 2px 2px 0;border-radius:0 0 3px 0}
+
+/* HUD overlays */
+.hud-fps{position:absolute;top:14px;left:50%;transform:translateX(-50%);z-index:15;font-family:'JetBrains Mono',monospace;font-size:.68rem;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08);color:var(--c1)}
+.hud-hands{position:absolute;bottom:14px;right:14px;z-index:15;font-family:'JetBrains Mono',monospace;font-size:.68rem;padding:3px 10px;border-radius:999px;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.08);color:var(--c2)}
+
+/* Chirality badges - positioned above hand on canvas */
+.chirality-badges{position:absolute;inset:0;z-index:14;pointer-events:none}
+.chir-badge{
+  position:absolute;transform:translateX(-50%);
+  font-size:.6rem;font-weight:700;letter-spacing:1px;padding:2px 8px;border-radius:999px;
+  border:1px solid;white-space:nowrap;
+}
+.chir-left{border-color:var(--c1);color:var(--c1);background:rgba(0,229,255,.15)}
+.chir-right{border-color:var(--c2);color:var(--c2);background:rgba(168,85,247,.15)}
+
+/* ═══════════════════════════════════════════════════════════════
+   MODE PANEL (right column)
+═══════════════════════════════════════════════════════════════ */
+.mode-panel{
+  background:var(--card);border:1px solid var(--card-b);
+  border-radius:var(--r4);overflow:hidden;
+  box-shadow:var(--card-glow),inset 0 1px 0 rgba(255,255,255,.04);
+  display:flex;flex-direction:column;
+}
+.mp-section{display:none;flex-direction:column;height:100%;padding:20px;gap:16px;overflow-y:auto}
+.mp-section.active{display:flex}
+.mp-label{font-size:.65rem;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:var(--t3)}
+
+/* ── FREE PLAY ── */
+.gesture-ring-wrap{
+  position:relative;width:140px;height:140px;
+  margin:0 auto;display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.ring-svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ring-bg{fill:none;stroke:rgba(255,255,255,.05);stroke-width:5}
+.ring-fg{fill:none;stroke:url(#rg);stroke-width:5;stroke-linecap:round;stroke-dasharray:376;stroke-dashoffset:376;transition:stroke-dashoffset .35s var(--ease)}
+.g-emoji{font-size:3.8rem;z-index:1;transition:transform .3s var(--spring);filter:drop-shadow(0 0 16px rgba(0,229,255,.35))}
+.g-emoji.pop{animation:ePop .4s var(--spring)}
+@keyframes ePop{0%{transform:scale(.5)}60%{transform:scale(1.25)}100%{transform:scale(1)}}
+.g-name{
+  font-size:1.65rem;font-weight:800;text-align:center;min-height:2.2rem;
+  background:linear-gradient(135deg,var(--t1) 0%,var(--c1) 100%);
+  -webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;
+  transition:var(--tr);
+}
+.g-name.new{animation:nameZoom .35s var(--spring)}
+@keyframes nameZoom{0%{letter-spacing:.3em;opacity:.4}100%{letter-spacing:normal;opacity:1}}
+
+.conf-row{width:100%}
+.conf-hdr{display:flex;justify-content:space-between;font-size:.72rem;color:var(--t2);margin-bottom:5px}
+.conf-val{font-family:'JetBrains Mono',monospace;color:var(--c1);font-weight:600}
+.conf-track{width:100%;height:5px;background:rgba(255,255,255,.05);border-radius:999px;overflow:hidden}
+.conf-fill{height:100%;background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:999px;transition:width .3s var(--ease);box-shadow:0 0 8px var(--c1)}
+
+/* History */
+.hist-list{display:flex;flex-direction:column;gap:6px;flex:1;overflow-y:auto}
+.hist-item{
+  display:flex;align-items:center;gap:10px;padding:9px 12px;
+  border-radius:var(--r2);background:rgba(255,255,255,.02);
+  border:1px solid var(--glass-b);animation:slideR .3s var(--ease);
+}
+@keyframes slideR{from{opacity:0;transform:translateX(16px)}to{opacity:1;transform:none}}
+.hist-item:hover{border-color:var(--c1);background:rgba(0,229,255,.04)}
+.hi-emoji{font-size:1.2rem}
+.hi-info{flex:1}
+.hi-name{font-size:.82rem;font-weight:600}
+.hi-time{font-size:.68rem;color:var(--t3);font-family:'JetBrains Mono',monospace}
+.hi-conf{font-size:.68rem;font-family:'JetBrains Mono',monospace;color:var(--c1);background:rgba(0,229,255,.08);padding:2px 7px;border-radius:999px;border:1px solid rgba(0,229,255,.2)}
+
+/* Chirality multi-hand row */
+.hand-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.hand-chip{padding:5px 12px;border-radius:999px;font-size:.72rem;font-weight:600;border:1px solid}
+.hand-chip.L{border-color:var(--c1);color:var(--c1);background:rgba(0,229,255,.08)}
+.hand-chip.R{border-color:var(--c2);color:var(--c2);background:rgba(168,85,247,.08)}
+
+/* ── GESTURE GUIDE CHIPS ── */
+.guide-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.g-chip{
+  display:flex;flex-direction:column;align-items:center;gap:3px;
+  padding:10px 4px;border-radius:var(--r2);
+  border:1px solid var(--glass-b);background:rgba(255,255,255,.02);
+  transition:var(--tr);cursor:default;
+}
+.g-chip:hover{border-color:var(--c1);background:rgba(0,229,255,.04);transform:translateY(-2px)}
+.g-chip.lit{border-color:var(--c1);background:rgba(0,229,255,.1);box-shadow:0 0 12px rgba(0,229,255,.15)}
+.g-chip-e{font-size:1.5rem}
+.g-chip-n{font-size:.58rem;font-weight:600;color:var(--t2);text-align:center;line-height:1.2}
+
+/* ── TRAINER MODE ── */
+.trainer-target{
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+  padding:24px;border-radius:var(--r3);
+  border:1px solid var(--glass-b);background:rgba(255,255,255,.02);
+}
+.trainer-target-emoji{font-size:5rem;animation:float 2s ease-in-out infinite;filter:drop-shadow(0 0 20px rgba(0,229,255,.3))}
+.trainer-target-name{font-size:1rem;font-weight:700;color:var(--c1)}
+.trainer-grade{
+  font-size:1.4rem;font-weight:800;text-align:center;min-height:2rem;
+  padding:12px;border-radius:var(--r2);transition:var(--tr);
+}
+.grade-great{color:var(--green);background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.2)}
+.grade-good{color:var(--orange);background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.2)}
+.grade-miss{color:var(--red);background:rgba(239,68,68,.06);border:1px solid rgba(239,68,68,.1)}
+.grade-waiting{color:var(--t3);background:rgba(255,255,255,.02);border:1px solid var(--glass-b)}
+.trainer-stats{display:flex;gap:16px;justify-content:center}
+.tr-stat{text-align:center}
+.tr-stat-val{font-size:1.6rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--c1)}
+.tr-stat-key{font-size:.65rem;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--t3)}
+
+/* ── SPEED TEST MODE ── */
+.st-display{
+  text-align:center;padding:32px 0;
+}
+.st-countdown{font-size:4rem;font-weight:900;font-family:'JetBrains Mono',monospace;color:var(--c1);min-height:6rem;display:flex;align-items:center;justify-content:center}
+.st-target-emoji{font-size:5rem;filter:drop-shadow(0 0 20px rgba(0,229,255,.4));animation:pulse2 .5s ease-in-out infinite alternate}
+@keyframes pulse2{from{transform:scale(1)}to{transform:scale(1.08)}}
+.st-timer{font-size:3rem;font-weight:800;font-family:'JetBrains Mono',monospace;min-height:4rem}
+.st-timer.fast{color:var(--green)}
+.st-timer.medium{color:var(--orange)}
+.st-timer.slow{color:var(--red)}
+.st-results{display:flex;flex-direction:column;gap:6px;overflow-y:auto;flex:1}
+.st-result-item{
+  display:flex;align-items:center;justify-content:space-between;padding:8px 12px;
+  border-radius:var(--r2);border:1px solid var(--glass-b);background:rgba(255,255,255,.02);
+  font-family:'JetBrains Mono',monospace;font-size:.78rem;
+}
+.st-ms.fast{color:var(--green)}
+.st-ms.medium{color:var(--orange)}
+.st-ms.slow{color:var(--red)}
+.st-prompt{font-size:.82rem;color:var(--t2);text-align:center}
+.st-btn{margin-top:auto}
+
+/* ── RPS MODE ── */
+.rps-rounds{display:flex;gap:8px;justify-content:center;margin-bottom:8px}
+.round-dot{
+  width:12px;height:12px;border-radius:50%;
+  border:2px solid var(--t3);background:none;transition:var(--tr);
+}
+.round-dot.win{border-color:var(--green);background:var(--green);box-shadow:0 0 8px var(--green)}
+.round-dot.lose{border-color:var(--red);background:var(--red);box-shadow:0 0 8px var(--red)}
+.round-dot.draw{border-color:var(--orange);background:var(--orange)}
+.rps-arena{display:flex;align-items:center;justify-content:space-around;padding:16px 0}
+.rps-player{display:flex;flex-direction:column;align-items:center;gap:8px}
+.rps-plabel{font-size:.65rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--t3)}
+.rps-box{
+  width:90px;height:90px;border-radius:var(--r3);display:flex;align-items:center;justify-content:center;
+  font-size:2.6rem;border:1px solid var(--glass-b);background:rgba(255,255,255,.02);
+  transition:var(--tr);
+}
+.rps-box.you{border-color:rgba(0,229,255,.3)}
+.rps-box.ai{border-color:rgba(168,85,247,.3)}
+.rps-box.thinking{animation:thinking .2s linear infinite}
+@keyframes thinking{0%{transform:scale(1)}50%{transform:scale(1.05) rotate(3deg)}100%{transform:scale(1)}}
+.rps-vs{font-size:1rem;font-weight:800;color:var(--t3)}
+.rps-result{
+  text-align:center;font-size:1.1rem;font-weight:700;min-height:1.8rem;
+  transition:var(--tr);
+}
+.rps-result.win{color:var(--green);animation:winPop .4s var(--spring)}
+.rps-result.lose{color:var(--red);animation:shake .4s var(--ease)}
+.rps-result.draw{color:var(--orange)}
+@keyframes winPop{0%{transform:scale(.8)}60%{transform:scale(1.2)}100%{transform:scale(1)}}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.rps-score-row{display:flex;gap:20px;justify-content:center}
+.rps-s{text-align:center}
+.rps-sv{font-size:1.5rem;font-weight:800;font-family:'JetBrains Mono',monospace}
+.rps-sk{font-size:.62rem;letter-spacing:2px;text-transform:uppercase;color:var(--t3)}
+.sv-win{color:var(--green)}
+.sv-draw{color:var(--orange)}
+.sv-lose{color:var(--red)}
+.hold-bar-wrap{width:100%;margin:4px 0}
+.hold-bar-track{width:100%;height:4px;background:rgba(255,255,255,.05);border-radius:999px;overflow:hidden}
+.hold-bar-fill{height:100%;background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:999px;transition:width .1s linear;box-shadow:0 0 6px var(--c1)}
+.rps-hint{text-align:center;font-size:.72rem;color:var(--t3);margin-top:auto}
+
+/* Match Summary Modal */
+#match-summary{
+  position:fixed;inset:0;z-index:7000;
+  background:rgba(3,8,16,.9);backdrop-filter:blur(12px);
+  display:none;align-items:center;justify-content:center;
+}
+#match-summary.show{display:flex}
+.ms-card{
+  background:var(--bg2);border:1px solid var(--glass-b);border-radius:var(--r4);
+  padding:40px;max-width:380px;width:90%;text-align:center;
+  box-shadow:0 0 80px rgba(0,229,255,.1);
+  animation:msIn .5s var(--spring);
+}
+@keyframes msIn{from{transform:scale(.8);opacity:0}to{transform:scale(1);opacity:1}}
+.ms-trophy{font-size:4rem;margin-bottom:12px}
+.ms-heading{font-size:1.6rem;font-weight:900;margin-bottom:6px}
+.ms-heading.win{background:linear-gradient(135deg,var(--green),var(--c1));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.ms-heading.lose{background:linear-gradient(135deg,var(--red),var(--pink));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text}
+.ms-heading.draw{color:var(--orange)}
+.ms-score{font-size:1.1rem;color:var(--t2);margin-bottom:24px}
+.ms-btns{display:flex;gap:10px;justify-content:center}
+
+/* Leaderboard */
+.lb-table{width:100%;border-collapse:collapse;font-size:.8rem}
+.lb-table th{text-align:left;padding:6px 10px;font-size:.65rem;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:var(--t3);border-bottom:1px solid var(--glass-b)}
+.lb-table td{padding:10px;border-bottom:1px solid rgba(255,255,255,.03)}
+.lb-table tr:hover td{background:rgba(255,255,255,.02)}
+.lb-rank{font-family:'JetBrains Mono',monospace;font-weight:700;color:var(--t3)}
+.lb-rank.gold{color:#f59e0b}
+.lb-rank.silver{color:#94a3b8}
+.lb-rank.bronze{color:#b45309}
+.lb-name{font-weight:600}
+.lb-wins{font-family:'JetBrains Mono',monospace;color:var(--green)}
+.lb-date{color:var(--t3);font-size:.7rem}
+.lb-empty{text-align:center;padding:32px;color:var(--t3);font-size:.85rem}
+#lb-name-input{
+  width:100%;padding:10px 14px;border-radius:var(--r2);
+  border:1px solid var(--glass-b);background:rgba(255,255,255,.04);
+  color:var(--t1);font-size:.9rem;outline:none;
+  transition:var(--tr);
+}
+#lb-name-input:focus{border-color:var(--c1);background:rgba(0,229,255,.04);box-shadow:0 0 12px rgba(0,229,255,.1)}
+#lb-name-input::placeholder{color:var(--t3)}
+
+/* ── STATS PANEL ── */
+.stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat-card{
+  background:rgba(255,255,255,.02);border:1px solid var(--glass-b);
+  border-radius:var(--r2);padding:14px 16px;
+}
+.stat-card-val{font-size:1.6rem;font-weight:800;font-family:'JetBrains Mono',monospace;color:var(--c1)}
+.stat-card-key{font-size:.65rem;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--t3);margin-top:2px}
+.stat-card.span2{grid-column:1/3}
+.bar-chart{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.bc-row{display:flex;align-items:center;gap:8px}
+.bc-label{font-size:.7rem;width:80px;flex-shrink:0;color:var(--t2)}
+.bc-track{flex:1;height:6px;background:rgba(255,255,255,.05);border-radius:999px;overflow:hidden}
+.bc-fill{height:100%;background:linear-gradient(90deg,var(--c1),var(--c2));border-radius:999px;transition:width .8s var(--ease);box-shadow:0 0 6px var(--c1)}
+.bc-val{font-size:.65rem;font-family:'JetBrains Mono',monospace;color:var(--c1);width:26px;text-align:right}
+
+/* ═══════════════════════════════════════════════════════════════
+   BOTTOM BAR
+═══════════════════════════════════════════════════════════════ */
+#bottom-bar{
+  position:relative;z-index:10;
+  height:var(--bottom-h);display:flex;align-items:center;justify-content:space-between;
+  padding:0 24px;
+  background:rgba(3,8,16,.75);backdrop-filter:blur(16px);
+  border-top:1px solid var(--glass-b);
+}
+.bb-section{display:flex;align-items:center;gap:12px}
+.streak-display{display:flex;align-items:center;gap:6px}
+.streak-emoji{font-size:1.1rem;transition:transform .2s var(--spring)}
+.streak-val{font-family:'JetBrains Mono',monospace;font-size:.9rem;font-weight:700;color:var(--orange)}
+.streak-label{font-size:.65rem;color:var(--t3);text-transform:uppercase;letter-spacing:2px}
+.xp-bar-wrap{display:flex;align-items:center;gap:8px}
+.xp-label{font-size:.72rem;font-weight:700;color:var(--c2)}
+.xp-track{width:80px;height:4px;background:rgba(255,255,255,.05);border-radius:999px;overflow:hidden}
+.xp-fill{height:100%;background:linear-gradient(90deg,var(--c2),var(--c3));border-radius:999px;transition:width .5s var(--ease)}
+.xp-val{font-family:'JetBrains Mono',monospace;font-size:.7rem;color:var(--c3)}
+.session-timer{font-family:'JetBrains Mono',monospace;font-size:.8rem;color:var(--t2)}
+
+/* ═══════════════════════════════════════════════════════════════
+   SOUND THEME PICKER
+═══════════════════════════════════════════════════════════════ */
+.stheme-dropdown{
+  position:absolute;top:calc(100% + 8px);right:0;
+  background:var(--bg2);border:1px solid var(--glass-b);border-radius:var(--r2);
+  padding:6px;min-width:140px;z-index:200;
+  box-shadow:0 8px 32px rgba(0,0,0,.4);
+  display:none;flex-direction:column;gap:2px;
+}
+.stheme-dropdown.open{display:flex}
+.stheme-opt{
+  display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:var(--r1);border:none;
+  background:none;color:var(--t1);font-size:.8rem;font-weight:500;transition:var(--tr);text-align:left;
+}
+.stheme-opt:hover{background:rgba(255,255,255,.05)}
+.stheme-opt.active{color:var(--c1);background:rgba(0,229,255,.08)}
+
+/* ═══════════════════════════════════════════════════════════════
+   KEYBOARD SHORTCUTS MODAL
+═══════════════════════════════════════════════════════════════ */
+#shortcuts-modal{
+  position:fixed;inset:0;z-index:7000;
+  background:rgba(3,8,16,.85);backdrop-filter:blur(12px);
+  display:none;align-items:center;justify-content:center;
+}
+#shortcuts-modal.show{display:flex}
+.sk-card{
+  background:var(--bg2);border:1px solid var(--glass-b);border-radius:var(--r4);
+  padding:32px;max-width:400px;width:90%;
+  animation:msIn .4s var(--spring);
+}
+.sk-card h3{font-size:1.1rem;font-weight:800;margin-bottom:20px;color:var(--c1)}
+.sk-row{display:flex;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--glass-b)}
+.sk-row:last-child{border:none}
+.sk-key{
+  font-family:'JetBrains Mono',monospace;font-size:.75rem;font-weight:700;
+  padding:3px 8px;border-radius:4px;
+  background:rgba(255,255,255,.06);border:1px solid var(--glass-b);color:var(--c1);
+}
+.sk-desc{font-size:.82rem;color:var(--t2)}
+
+/* ═══════════════════════════════════════════════════════════════
+   COMBO POPUP
+═══════════════════════════════════════════════════════════════ */
+#combo-popup{
+  position:fixed;top:80px;left:50%;transform:translateX(-50%);
+  z-index:6000;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  opacity:0;transition:opacity .3s;
+}
+#combo-popup.show{opacity:1;animation:comboIn .5s var(--spring)}
+@keyframes comboIn{from{transform:translateX(-50%) translateY(-20px) scale(.8)}to{transform:translateX(-50%) translateY(0) scale(1)}}
+.combo-badge{
+  background:linear-gradient(135deg,var(--c1),var(--c2));
+  color:#000;font-size:.8rem;font-weight:900;letter-spacing:2px;
+  padding:6px 18px;border-radius:999px;
+  box-shadow:0 0 20px rgba(0,229,255,.4);
+}
+.combo-name{font-size:1.1rem;font-weight:800;color:var(--t1);text-shadow:0 0 12px rgba(0,229,255,.5)}
+.combo-xp{font-size:.75rem;font-weight:700;color:var(--c2)}
+
+/* ═══════════════════════════════════════════════════════════════
+   BUTTONS
+═══════════════════════════════════════════════════════════════ */
+.btn{
+  display:inline-flex;align-items:center;gap:6px;padding:9px 18px;
+  border-radius:var(--r2);border:1px solid var(--glass-b);background:var(--glass);
+  color:var(--t1);font-size:.82rem;font-weight:600;transition:var(--tr);white-space:nowrap;
+}
+.btn:hover{border-color:var(--c1);background:rgba(0,229,255,.08);box-shadow:0 0 14px rgba(0,229,255,.12);transform:translateY(-1px)}
+.btn:active{transform:translateY(0)}
+.btn-primary{background:linear-gradient(135deg,var(--c1),var(--c2));border:none;color:#000;font-weight:800}
+.btn-primary:hover{box-shadow:0 0 24px rgba(0,229,255,.4);transform:translateY(-2px)}
+.btn-sm{padding:6px 12px;font-size:.75rem}
+.btn-danger{border-color:var(--red);color:var(--red)}
+.btn-danger:hover{background:rgba(239,68,68,.1)}
+
+/* ═══════════════════════════════════════════════════════════════
+   TOAST
+═══════════════════════════════════════════════════════════════ */
+#toasts{
+  position:fixed;bottom:60px;left:50%;transform:translateX(-50%);
+  z-index:9000;display:flex;flex-direction:column;gap:8px;align-items:center;pointer-events:none;
+}
+.toast{
+  padding:9px 18px;border-radius:var(--r2);
+  background:rgba(8,15,31,.95);border:1px solid var(--c1);color:var(--c1);
+  font-size:.78rem;font-weight:600;backdrop-filter:blur(16px);
+  animation:toastIn .4s var(--spring);box-shadow:0 0 16px rgba(0,229,255,.2);
+}
+@keyframes toastIn{from{opacity:0;transform:translateY(12px) scale(.9)}to{opacity:1;transform:none}}
+
+/* Confetti */
+@keyframes confettiFall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}
+
+/* Flash */
+#flash{position:fixed;inset:0;background:#fff;z-index:8999;opacity:0;pointer-events:none;transition:opacity .05s}
+#flash.go{opacity:.7}
+
+/* ═══════════════════════════════════════════════════════════════
+   ANIMATIONS (shared)
+═══════════════════════════════════════════════════════════════ */
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+/* ═══════════════════════════════════════════════════════════════
+   RESPONSIVE
+═══════════════════════════════════════════════════════════════ */
+@media(max-width:900px){
+  #app{grid-template-columns:1fr;padding:12px}
+  .mode-tabs{gap:2px;overflow-x:auto;padding:3px}
+  .tab-btn{padding:6px 10px;font-size:.7rem}
+  .tab-btn span:not(.tab-icon){display:none}
+  header{padding:0 14px;flex-wrap:wrap;height:auto;padding:10px 14px;gap:8px}
+  .logo-version{display:none}
+  .guide-grid{grid-template-columns:repeat(3,1fr)}
+  #bottom-bar{padding:0 14px;flex-wrap:wrap;height:auto;padding:8px 14px;gap:8px}
+}
   </style>
 </head>
 <body>
 
-<!-- Loading Screen -->
-<div id="loading-screen">
-  <div style="font-size:3rem; filter: drop-shadow(0 0 20px #00e5ff);">🖐️</div>
-  <div class="loader-ring"></div>
-  <div class="loader-text">Initializing HandSign AI<span class="loader-dots"></span></div>
+<!-- ── PARTICLES ── -->
+<canvas id="particles-canvas" aria-hidden="true"></canvas>
+
+<!-- ── FLASH ── -->
+<div id="flash" aria-hidden="true"></div>
+
+<!-- ── TOASTS ── -->
+<div id="toasts" aria-live="polite"></div>
+
+<!-- ── COMBO POPUP ── -->
+<div id="combo-popup" role="status" aria-live="assertive">
+  <div class="combo-badge">✨ COMBO!</div>
+  <div class="combo-name" id="combo-name-text"></div>
+  <div class="combo-xp" id="combo-xp-text"></div>
 </div>
 
-<!-- Screenshot Flash -->
-<div class="flash-overlay" id="flashOverlay"></div>
+<!-- ══════════════════════════════════════════════════════════════
+     LOADING SCREEN
+══════════════════════════════════════════════════════════════ -->
+<div id="loading-screen" aria-label="Loading HandSign AI">
+  <div class="ld-logo">🤚</div>
+  <div class="ld-title">HandSign AI</div>
+  <div class="ld-bar-track"><div class="ld-bar-fill" id="ld-bar"></div></div>
+  <div class="ld-msg" id="ld-msg">Initializing…</div>
+</div>
 
-<!-- Toast Container -->
-<div id="toast-container"></div>
+<!-- ══════════════════════════════════════════════════════════════
+     TUTORIAL OVERLAY
+══════════════════════════════════════════════════════════════ -->
+<div id="tutorial" role="dialog" aria-modal="true" aria-label="Welcome tutorial">
+  <div class="tut-card">
+    <div class="tut-step-badge" id="tut-step-badge">Step 1 of 3</div>
+    <span class="tut-emoji" id="tut-emoji">📷</span>
+    <div class="tut-heading" id="tut-heading">Allow Camera Access</div>
+    <div class="tut-body" id="tut-body">HandSign AI needs your webcam to detect hand gestures in real time. Click "Allow" when your browser asks.</div>
+  </div>
+  <div class="tut-dots" id="tut-dots">
+    <div class="tut-dot active"></div><div class="tut-dot"></div><div class="tut-dot"></div>
+  </div>
+  <div class="tut-nav">
+    <button class="btn" id="tut-prev" style="display:none" aria-label="Previous step">← Back</button>
+    <button class="btn btn-primary" id="tut-next" aria-label="Next step">Next →</button>
+  </div>
+</div>
 
-<!-- ============================================================
+<!-- ══════════════════════════════════════════════════════════════
+     SHORTCUTS MODAL
+══════════════════════════════════════════════════════════════ -->
+<div id="shortcuts-modal" role="dialog" aria-modal="true">
+  <div class="sk-card">
+    <h3>⌨️ Keyboard Shortcuts</h3>
+    <div class="sk-row"><span class="sk-key">M</span><span class="sk-desc">Toggle mirror</span></div>
+    <div class="sk-row"><span class="sk-key">S</span><span class="sk-desc">Toggle sound</span></div>
+    <div class="sk-row"><span class="sk-key">Space</span><span class="sk-desc">Screenshot</span></div>
+    <div class="sk-row"><span class="sk-key">D</span><span class="sk-desc">Toggle dark/light mode</span></div>
+    <div class="sk-row"><span class="sk-key">1–6</span><span class="sk-desc">Switch modes</span></div>
+    <div class="sk-row"><span class="sk-key">Esc</span><span class="sk-desc">Close modal / dialog</span></div>
+    <div style="margin-top:16px"><button class="btn btn-primary" onclick="closeShortcuts()">Got it!</button></div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     MATCH SUMMARY MODAL
+══════════════════════════════════════════════════════════════ -->
+<div id="match-summary" role="dialog" aria-modal="true">
+  <div class="ms-card">
+    <div class="ms-trophy" id="ms-trophy">🏆</div>
+    <div class="ms-heading" id="ms-heading">You Win!</div>
+    <div class="ms-score" id="ms-score">3 wins · 1 loss · 1 draw</div>
+    <div class="ms-btns">
+      <button class="btn btn-primary" onclick="restartRPS()">🔄 Play Again</button>
+      <button class="btn" onclick="openLBEntry()">🏆 Save Score</button>
+    </div>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
+     SOUND THEME DROPDOWN
+══════════════════════════════════════════════════════════════ -->
+<div class="stheme-dropdown" id="stheme-dd" role="listbox" aria-label="Sound theme">
+  <button class="stheme-opt active" data-theme="scifi" role="option">🔵 Sci-Fi</button>
+  <button class="stheme-opt" data-theme="retro"  role="option">🎮 Retro</button>
+  <button class="stheme-opt" data-theme="nature" role="option">🌿 Nature</button>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
      HEADER
-     ============================================================ -->
+══════════════════════════════════════════════════════════════ -->
 <header>
   <div class="logo">
-    <span class="logo-icon">🤚</span>
+    <span class="logo-icon" id="logo-icon" aria-hidden="true">🤚</span>
     <div>
       <div class="logo-text">HandSign AI</div>
-      <div class="logo-sub">Real-Time Gesture Recognition</div>
+      <div class="logo-version">v2.0 Premium</div>
     </div>
   </div>
 
-  <div class="header-controls">
-    <div class="status-badge loading" id="statusBadge">
-      <div class="status-dot"></div>
-      <span id="statusText">Loading</span>
+  <!-- mode tabs -->
+  <nav class="mode-tabs" role="tablist" aria-label="Mode selection">
+    <button class="tab-btn active" data-mode="freeplay" role="tab" aria-selected="true"><span class="tab-icon">🎮</span><span>Free Play</span></button>
+    <button class="tab-btn" data-mode="trainer"  role="tab"><span class="tab-icon">🎯</span><span>Trainer</span></button>
+    <button class="tab-btn" data-mode="speed"    role="tab"><span class="tab-icon">⚡</span><span>Speed</span></button>
+    <button class="tab-btn" data-mode="rps"      role="tab"><span class="tab-icon">✊</span><span>RPS</span></button>
+    <button class="tab-btn" data-mode="stats"    role="tab"><span class="tab-icon">📊</span><span>Stats</span></button>
+    <button class="tab-btn" data-mode="board"    role="tab"><span class="tab-icon">🏆</span><span>Board</span></button>
+  </nav>
+
+  <!-- controls -->
+  <div class="hdr-controls">
+    <div class="status-pill s-loading" id="status-pill"><div class="s-dot"></div><span id="status-text">Loading</span></div>
+    <button class="icon-btn" id="mirror-btn" title="Mirror (M)" aria-label="Toggle mirror">↔</button>
+    <button class="icon-btn" id="sound-btn"  title="Sound (S)"  aria-label="Toggle sound">🔇</button>
+    <div style="position:relative">
+      <button class="icon-btn" id="stheme-btn" title="Sound theme" aria-label="Sound theme" aria-haspopup="listbox">🎵</button>
     </div>
-    <button class="btn" id="mirrorBtn" title="Flip/Mirror webcam">⟺ Mirror</button>
-    <button class="btn" id="soundBtn" title="Toggle sound effects">🔇 Sound</button>
-    <button class="btn btn-accent" id="screenshotBtn" title="Save screenshot">📸 Save</button>
+    <button class="icon-btn" id="theme-btn"  title="Dark/Light (D)" aria-label="Toggle theme">🌙</button>
+    <button class="icon-btn" id="shot-btn"   title="Screenshot (Space)" aria-label="Take screenshot">📸</button>
+    <button class="icon-btn" id="sk-btn"     title="Keyboard shortcuts" aria-label="Show shortcuts">⌨️</button>
   </div>
 </header>
 
-<!-- ============================================================
-     MAIN CONTENT
-     ============================================================ -->
-<main>
+<!-- ══════════════════════════════════════════════════════════════
+     MAIN APP GRID
+══════════════════════════════════════════════════════════════ -->
+<div id="app">
 
-  <!-- ── WEBCAM PANEL ── -->
-  <div class="webcam-panel glass">
-    <div class="webcam-wrapper" id="webcamWrapper">
-      <div class="corner corner-tl"></div>
-      <div class="corner corner-tr"></div>
-      <div class="corner corner-bl"></div>
-      <div class="corner corner-br"></div>
+  <!-- ── LEFT: WEBCAM ── -->
+  <div class="webcam-panel">
+    <div class="cam-inner" id="cam-inner">
+      <div class="hud-corner hud-tl" aria-hidden="true"></div>
+      <div class="hud-corner hud-tr" aria-hidden="true"></div>
+      <div class="hud-corner hud-bl" aria-hidden="true"></div>
+      <div class="hud-corner hud-br" aria-hidden="true"></div>
 
-      <video id="inputVideo" autoplay muted playsinline></video>
-      <canvas id="outputCanvas"></canvas>
+      <video id="inputVideo" autoplay muted playsinline aria-label="Webcam feed"></video>
+      <canvas id="outputCanvas" aria-hidden="true"></canvas>
 
-      <div class="fps-badge" id="fpsBadge">0 FPS</div>
-      <div class="hand-count-badge" id="handCountBadge">0 Hands</div>
+      <div class="chirality-badges" id="chir-badges" aria-hidden="true"></div>
 
-      <!-- Shown when camera is not available -->
-      <div class="no-camera-overlay" id="noCameraOverlay" style="display:none;">
-        <span class="icon">📷</span>
-        <span>Camera access required</span>
-        <button class="btn" onclick="initCamera()">Allow Camera</button>
+      <div class="hud-fps" id="hud-fps" aria-live="off">0 FPS</div>
+      <div class="hud-hands" id="hud-hands" aria-live="polite">0 Hands</div>
+
+      <!-- Camera Error -->
+      <div id="cam-error" role="alert">
+        <div class="err-icon">📷</div>
+        <h3>Camera Access Denied</h3>
+        <p>HandSign AI needs camera access to detect gestures.</p>
+        <div class="err-steps">
+          <b>Chrome:</b> Click 🔒 in address bar → Camera → Allow<br>
+          <b>Firefox:</b> Click 🔒 → Permissions → Camera → Allow<br>
+          <b>Edge:</b> Click 🔒 → Site permissions → Camera → Allow
+        </div>
+        <button class="btn btn-primary" style="margin-top:12px" onclick="retryCamera()">🔄 Retry</button>
       </div>
     </div>
   </div>
 
-  <!-- ── GESTURE DISPLAY PANEL ── -->
-  <div class="gesture-panel glass">
-    <div class="panel-title">Detected Gesture</div>
+  <!-- ── RIGHT: MODE PANEL ── -->
+  <div class="mode-panel">
 
-    <!-- Confidence Ring + Emoji -->
-    <div class="gesture-emoji-wrap">
-      <svg class="confidence-ring-svg" viewBox="0 0 120 120">
-        <defs>
-          <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%"   stop-color="#00e5ff"/>
-            <stop offset="100%" stop-color="#b44fff"/>
-          </linearGradient>
-        </defs>
-        <circle class="ring-bg" cx="60" cy="60" r="55"/>
-        <circle class="ring-fg" id="confidenceRing" cx="60" cy="60" r="55"/>
-      </svg>
-      <span class="gesture-emoji" id="gestureEmoji">🖐️</span>
-    </div>
+    <!-- ── FREE PLAY ── -->
+    <div class="mp-section active" id="panel-freeplay" role="tabpanel" aria-label="Free Play">
+      <div class="mp-label">Detected Gesture</div>
 
-    <div class="gesture-name" id="gestureName">Waiting for hands…</div>
-
-    <!-- Confidence Bar -->
-    <div class="confidence-wrap">
-      <div class="confidence-header">
-        <span>Confidence</span>
-        <span class="confidence-pct" id="confidencePct">0%</span>
+      <div class="gesture-ring-wrap">
+        <svg class="ring-svg" viewBox="0 0 130 130" aria-hidden="true">
+          <defs>
+            <linearGradient id="rg" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#00e5ff"/>
+              <stop offset="100%" stop-color="#a855f7"/>
+            </linearGradient>
+          </defs>
+          <circle class="ring-bg" cx="65" cy="65" r="60"/>
+          <circle class="ring-fg" id="ring-fg"  cx="65" cy="65" r="60"/>
+        </svg>
+        <span class="g-emoji" id="g-emoji" aria-hidden="true">🤚</span>
       </div>
-      <div class="confidence-bar-track">
-        <div class="confidence-bar-fill" id="confidenceBar" style="width:0%"></div>
+
+      <div class="g-name" id="g-name" role="status" aria-live="polite">Waiting for hands…</div>
+
+      <div class="conf-row">
+        <div class="conf-hdr"><span>Confidence</span><span class="conf-val" id="conf-pct">0%</span></div>
+        <div class="conf-track"><div class="conf-fill" id="conf-fill" style="width:0%"></div></div>
       </div>
+
+      <div class="hand-row" id="hand-row" aria-live="polite"></div>
+
+      <div class="mp-label">History</div>
+      <div class="hist-list" id="hist-list" aria-live="polite" aria-label="Gesture history">
+        <div style="color:var(--t3);font-size:.78rem;text-align:center;padding:16px">No gestures yet…</div>
+      </div>
+
+      <div class="mp-label" style="margin-top:4px">Gesture Guide</div>
+      <div class="guide-grid" id="guide-grid" aria-label="Gesture reference guide"></div>
     </div>
 
-    <!-- Two-hand labels -->
-    <div class="hand-labels" id="handLabels"></div>
-  </div>
-
-  <!-- ── HISTORY PANEL ── -->
-  <div class="history-panel glass">
-    <div class="panel-title">Gesture History</div>
-    <div class="history-list" id="historyList">
-      <div class="history-empty">No gestures detected yet…</div>
+    <!-- ── TRAINER ── -->
+    <div class="mp-section" id="panel-trainer" role="tabpanel" aria-label="Trainer Mode">
+      <div class="mp-label">Trainer Mode</div>
+      <div class="trainer-target">
+        <div style="font-size:.72rem;color:var(--t3);letter-spacing:1px">MATCH THIS GESTURE</div>
+        <div class="trainer-target-emoji" id="tr-target-emoji" aria-label="Target gesture">🖐️</div>
+        <div class="trainer-target-name" id="tr-target-name">Open Hand</div>
+      </div>
+      <div class="trainer-grade grade-waiting" id="tr-grade" role="status" aria-live="assertive">Show the gesture above ☝️</div>
+      <div class="trainer-stats">
+        <div class="tr-stat"><div class="tr-stat-val" id="tr-correct">0</div><div class="tr-stat-key">Correct</div></div>
+        <div class="tr-stat"><div class="tr-stat-val" id="tr-total">0</div><div class="tr-stat-key">Total</div></div>
+        <div class="tr-stat"><div class="tr-stat-val" id="tr-acc">—</div><div class="tr-stat-key">Accuracy</div></div>
+      </div>
+      <button class="btn btn-primary" onclick="nextTrainerGesture()" id="tr-next-btn">Skip →</button>
+      <button class="btn btn-sm btn-danger" onclick="resetTrainer()" style="margin-top:auto">Reset</button>
     </div>
-  </div>
 
-  <!-- ── BOTTOM ROW ── -->
-  <div class="bottom-row">
+    <!-- ── SPEED TEST ── -->
+    <div class="mp-section" id="panel-speed" role="tabpanel" aria-label="Speed Test Mode">
+      <div class="mp-label">Gesture Speed Test</div>
+      <div class="st-display">
+        <div class="st-countdown" id="st-countdown" aria-live="assertive">READY?</div>
+      </div>
+      <div class="st-prompt" id="st-prompt">Press Start to begin the speed test!</div>
+      <div class="st-results" id="st-results" aria-live="polite" aria-label="Speed test results"></div>
+      <div class="st-btn"><button class="btn btn-primary" id="st-start-btn" onclick="startSpeedTest()">▶ Start Speed Test</button></div>
+    </div>
 
-    <!-- Rock Paper Scissors Game -->
-    <div class="rps-panel glass">
-      <div class="panel-title">🎮 Rock · Paper · Scissors</div>
-      <div style="font-size:0.78rem; color:var(--text-muted); margin-top:8px;">
-        Show ✊ Rock, 🖐️ Paper, or ✌️ Scissors — AI plays instantly!
+    <!-- ── RPS ── -->
+    <div class="mp-section" id="panel-rps" role="tabpanel" aria-label="Rock Paper Scissors Game">
+      <div class="mp-label">Best of 5 · Rock Paper Scissors</div>
+
+      <div class="rps-rounds" id="rps-rounds" aria-label="Round tracker">
+        <div class="round-dot" aria-label="Round 1"></div>
+        <div class="round-dot" aria-label="Round 2"></div>
+        <div class="round-dot" aria-label="Round 3"></div>
+        <div class="round-dot" aria-label="Round 4"></div>
+        <div class="round-dot" aria-label="Round 5"></div>
       </div>
 
       <div class="rps-arena">
         <div class="rps-player">
-          <div class="rps-label">You</div>
-          <div class="rps-emoji-box you" id="rpsYou">❓</div>
+          <div class="rps-plabel">You</div>
+          <div class="rps-box you" id="rps-you" aria-label="Your choice">❓</div>
         </div>
         <div class="rps-vs">VS</div>
         <div class="rps-player">
-          <div class="rps-label">AI</div>
-          <div class="rps-emoji-box ai" id="rpsAi">🤖</div>
+          <div class="rps-plabel">AI</div>
+          <div class="rps-box ai" id="rps-ai" aria-label="AI choice">🤖</div>
         </div>
       </div>
 
-      <div class="rps-result" id="rpsResult">Show a gesture to play!</div>
-
-      <div class="rps-score">
-        <div class="rps-score-item">
-          <div class="rps-score-val score-win" id="rpsWins">0</div>
-          <div class="rps-score-key">Wins</div>
-        </div>
-        <div class="rps-score-item">
-          <div class="rps-score-val score-draw" id="rpsDraws">0</div>
-          <div class="rps-score-key">Draws</div>
-        </div>
-        <div class="rps-score-item">
-          <div class="rps-score-val score-lose" id="rpsLoss">0</div>
-          <div class="rps-score-key">Losses</div>
-        </div>
+      <div class="hold-bar-wrap">
+        <div class="hold-bar-track"><div class="hold-bar-fill" id="hold-bar" style="width:0%"></div></div>
       </div>
-      <div class="rps-hint">Hold a stable gesture for 1 second to register</div>
+
+      <div class="rps-result" id="rps-result" role="status" aria-live="assertive">Show ✊🖐️✌️ to play!</div>
+
+      <div class="rps-score-row">
+        <div class="rps-s"><div class="rps-sv sv-win" id="rps-wins">0</div><div class="rps-sk">Wins</div></div>
+        <div class="rps-s"><div class="rps-sv sv-draw" id="rps-draws">0</div><div class="rps-sk">Draws</div></div>
+        <div class="rps-s"><div class="rps-sv sv-lose" id="rps-loss">0</div><div class="rps-sk">Losses</div></div>
+      </div>
+
+      <div class="rps-hint">Hold a gesture for 1 second · Best of 5</div>
+      <button class="btn btn-sm btn-danger" onclick="restartRPS()" style="margin-top:auto">Reset Match</button>
     </div>
 
-    <!-- Gesture Reference Guide -->
-    <div class="guide-panel glass">
-      <div class="panel-title">Gesture Reference</div>
-      <div class="gesture-grid" id="gestureGrid">
-        <!-- Populated by JS -->
+    <!-- ── STATS ── -->
+    <div class="mp-section" id="panel-stats" role="tabpanel" aria-label="Session Statistics">
+      <div class="mp-label">Session Stats</div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-card-val" id="stat-total">0</div><div class="stat-card-key">Total Gestures</div></div>
+        <div class="stat-card"><div class="stat-card-val" id="stat-duration">00:00</div><div class="stat-card-key">Session Time</div></div>
+        <div class="stat-card"><div class="stat-card-val" id="stat-avgconf">—</div><div class="stat-card-key">Avg Confidence</div></div>
+        <div class="stat-card"><div class="stat-card-val" id="stat-accuracy">—</div><div class="stat-card-key">Trainer Accuracy</div></div>
+        <div class="stat-card span2">
+          <div class="stat-card-key" style="margin-bottom:10px">Gesture Frequency</div>
+          <div class="bar-chart" id="bar-chart" aria-label="Gesture frequency chart"></div>
+        </div>
       </div>
     </div>
 
-  </div><!-- /bottom-row -->
+    <!-- ── LEADERBOARD ── -->
+    <div class="mp-section" id="panel-board" role="tabpanel" aria-label="Leaderboard">
+      <div class="mp-label">🏆 Leaderboard</div>
+      <div style="display:flex;gap:8px;margin-bottom:2px">
+        <input id="lb-name-input" type="text" maxlength="20" placeholder="Your name…" aria-label="Enter your name for leaderboard"/>
+        <button class="btn btn-primary btn-sm" onclick="addToLeaderboard()">+ Add</button>
+      </div>
+      <div style="flex:1;overflow-y:auto">
+        <table class="lb-table" aria-label="Leaderboard scores">
+          <thead><tr><th>#</th><th>Name</th><th>Wins</th><th>Date</th></tr></thead>
+          <tbody id="lb-body"></tbody>
+        </table>
+        <div class="lb-empty" id="lb-empty">No scores yet — play RPS to get on the board!</div>
+      </div>
+      <button class="btn btn-sm btn-danger" onclick="clearLeaderboard()" style="margin-top:auto">🗑 Clear Board</button>
+    </div>
 
-</main>
+  </div><!-- /mode-panel -->
 
-<!-- ============================================================
+</div><!-- /app -->
+
+<!-- ══════════════════════════════════════════════════════════════
+     BOTTOM BAR
+══════════════════════════════════════════════════════════════ -->
+<div id="bottom-bar">
+  <div class="bb-section">
+    <div class="streak-display">
+      <span class="streak-emoji" id="streak-emoji">🔥</span>
+      <span class="streak-val" id="streak-val">0</span>
+      <span class="streak-label">streak</span>
+    </div>
+  </div>
+  <div class="bb-section">
+    <div class="xp-bar-wrap">
+      <span class="xp-label" id="xp-level">Lvl 1</span>
+      <div class="xp-track"><div class="xp-fill" id="xp-fill" style="width:0%"></div></div>
+      <span class="xp-val" id="xp-val">0 XP</span>
+    </div>
+  </div>
+  <div class="bb-section">
+    <span class="session-timer" id="session-timer">00:00</span>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════
      JAVASCRIPT
-     ============================================================ -->
+══════════════════════════════════════════════════════════════ -->
 <script>
-/* =================================================================
-   CONSTANTS & STATE
-   ================================================================= */
+/* ════════════════════════════════════════════════════════════════
+   CONSTANTS
+════════════════════════════════════════════════════════════════ */
 const GESTURES = [
-  { name: 'Open Hand',   emoji: '🖐️', rps: 'paper'    },
-  { name: 'Fist',        emoji: '✊', rps: 'rock'     },
-  { name: 'Peace',       emoji: '✌️', rps: 'scissors' },
-  { name: 'Thumbs Up',   emoji: '👍', rps: null       },
-  { name: 'Thumbs Down', emoji: '👎', rps: null       },
-  { name: 'Pointing',    emoji: '☝️', rps: null       },
-  { name: 'Call Me',     emoji: '🤙', rps: null       },
-  { name: 'No Gesture',  emoji: '❓', rps: null       },
+  { name:'Open Hand',   emoji:'🖐️', rps:'paper'    },
+  { name:'Fist',        emoji:'✊', rps:'rock'     },
+  { name:'Peace',       emoji:'✌️', rps:'scissors' },
+  { name:'Thumbs Up',   emoji:'👍', rps:null       },
+  { name:'Thumbs Down', emoji:'👎', rps:null       },
+  { name:'Pointing',    emoji:'☝️', rps:null       },
+  { name:'Call Me',     emoji:'🤙', rps:null       },
 ];
 
-const RPS_CHOICES = ['rock', 'paper', 'scissors'];
-const RPS_EMOJIS  = { rock: '✊', paper: '🖐️', scissors: '✌️' };
+const COMBOS = [
+  { seq:['Fist','Peace','Open Hand'],       name:'Classic RPS!',   emoji:'🎯', xp:50 },
+  { seq:['Thumbs Up','Thumbs Up','Thumbs Up'], name:'Triple Up!',  emoji:'🚀', xp:75 },
+  { seq:['Open Hand','Fist','Open Hand'],   name:'Peek-a-Boo!',   emoji:'👀', xp:45 },
+  { seq:['Peace','Call Me','Thumbs Up'],    name:'Peace Out!',     emoji:'🤙', xp:60 },
+  { seq:['Pointing','Pointing','Pointing'], name:'Triple Point!',  emoji:'☝️', xp:55 },
+  { seq:['Call Me','Peace','Fist'],         name:'Rock On!',       emoji:'🎸', xp:65 },
+];
 
-let state = {
-  mirrored:         false,
-  soundEnabled:     false,
-  gestureHistory:   [],
-  maxHistory:       5,
-  currentGesture:   null,
-  confidence:       0,
-  fps:              0,
-  lastFrameTime:    0,
-  frameCount:       0,
-  fpsUpdateInterval: 0,
-  handsDetected:    0,
-  // RPS
-  rpsScore:         { wins: 0, draws: 0, loss: 0 },
-  rpsLastGesture:   null,
-  rpsHoldStart:     null,
-  rpsHoldDuration:  1000, // ms to hold gesture before playing
-  rpsPlayed:        false,
-  // Audio context
-  audioCtx:         null,
-  // Debounce for history
-  lastHistoryGesture: null,
-  lastHistoryTime:    0,
-  historyDebounce:    1500,
+const RPS_MAP   = { Fist:'rock', 'Open Hand':'paper', Peace:'scissors' };
+const RPS_EMOJI = { rock:'✊', paper:'🖐️', scissors:'✌️' };
+const RPS_TOTAL_ROUNDS = 5;
+
+// Hand connections (MediaPipe)
+const HC = [
+  [0,1],[1,2],[2,3],[3,4],
+  [0,5],[5,6],[6,7],[7,8],
+  [5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],
+  [13,17],[17,18],[18,19],[19,20],
+  [0,17],[0,9],[0,13]
+];
+
+// Fingertip landmark colors
+const LM_COLOR = {
+  0:'#fbbf24',4:'#ff7b00',8:'#00e5ff',12:'#a855f7',16:'#ec4899',20:'#10b981',
+  _default:'rgba(200,220,255,0.7)'
 };
 
-/* =================================================================
-   DOM REFS
-   ================================================================= */
-const $ = (id) => document.getElementById(id);
-const videoEl      = $('inputVideo');
-const canvasEl     = $('outputCanvas');
-const ctx          = canvasEl.getContext('2d');
-const statusBadge  = $('statusBadge');
-const statusText   = $('statusText');
-const gestureEmoji = $('gestureEmoji');
-const gestureName  = $('gestureName');
-const confBar      = $('confidenceBar');
-const confPct      = $('confidencePct');
-const confRing     = $('confidenceRing');
-const fpsBadge     = $('fpsBadge');
-const handCountBadge = $('handCountBadge');
-const historyList  = $('historyList');
-const handLabels   = $('handLabels');
-const rpsYou       = $('rpsYou');
-const rpsAi        = $('rpsAi');
-const rpsResult    = $('rpsResult');
-const rpsWins      = $('rpsWins');
-const rpsDraws     = $('rpsDraws');
-const rpsLoss      = $('rpsLoss');
-const mirrorBtn    = $('mirrorBtn');
-const soundBtn     = $('soundBtn');
-const screenshotBtn= $('screenshotBtn');
-const webcamWrapper= $('webcamWrapper');
-const flashOverlay = $('flashOverlay');
-const loadingScreen= $('loading-screen');
+const TRAINER_GESTURES = GESTURES.map(g=>({...g}));
+const SPEED_GESTURES   = GESTURES.filter(g=>g.rps);
 
-/* =================================================================
-   GESTURE REFERENCE GRID
-   ================================================================= */
-function buildGestureGrid() {
-  const grid = $('gestureGrid');
-  GESTURES.filter(g => g.name !== 'No Gesture').forEach(g => {
-    const chip = document.createElement('div');
-    chip.className = 'gesture-chip';
-    chip.dataset.gesture = g.name;
-    chip.innerHTML = `
-      <span class="gesture-chip-emoji">${g.emoji}</span>
-      <span class="gesture-chip-name">${g.name}</span>
-    `;
-    grid.appendChild(chip);
-  });
+/* ════════════════════════════════════════════════════════════════
+   STATE
+════════════════════════════════════════════════════════════════ */
+const S = {
+  // Core
+  mirrored:false, soundOn:false, soundTheme:'scifi', darkMode:true,
+  activeMode:'freeplay',
+
+  // Gesture debounce
+  gBuffer:[], debounceMs:800, stableGesture:null,
+  rawGesture:null, rawConf:0,
+
+  // Multi-hand
+  handsData:[],  // [{gesture,conf,chirality,wristX,wristY}]
+
+  // Streak
+  streak:0, streakResetTimer:null,
+
+  // Combo
+  recentG:[], // last gestures with timestamps
+  xp:0,
+
+  // History
+  history:[], maxHist:5, lastHistG:null, lastHistTime:0,
+
+  // Stats
+  sessionStart:Date.now(), totalG:0, gCounts:{}, confSum:0, confCount:0,
+
+  // Trainer
+  trainerIdx:0, trainerCorrect:0, trainerTotal:0, trainerLocked:false,
+
+  // Speed test
+  stActive:false, stTarget:null, stStart:null, stResults:[], stPhase:'idle',
+  stCountdown:null,
+
+  // RPS
+  rpsRounds:[], rpsHoldStart:null, rpsLastChoice:null, rpsPlayed:false,
+  rpsHoldDur:1000,
+
+  // Particles
+  particles:[], handPos:{x:0.5,y:0.5},
+
+  // Audio
+  audioCtx:null,
+
+  // FPS
+  fpsCount:0, fps:0, fpsInterval:0,
+
+  // Leaderboard
+  leaderboard: JSON.parse(localStorage.getItem('hs_lb')||'[]'),
+
+  // Tutorial
+  tutStep:0,
+};
+
+/* ════════════════════════════════════════════════════════════════
+   DOM REFS
+════════════════════════════════════════════════════════════════ */
+const $  = id => document.getElementById(id);
+const $$ = sel => document.querySelectorAll(sel);
+
+const videoEl   = $('inputVideo');
+const canvasEl  = $('outputCanvas');
+const ctx       = canvasEl.getContext('2d');
+const ldBar     = $('ld-bar');
+const ldMsg     = $('ld-msg');
+const statusPill= $('status-pill');
+const statusTxt = $('status-text');
+const logoIcon  = $('logo-icon');
+const gEmoji    = $('g-emoji');
+const gName     = $('g-name');
+const confFill  = $('conf-fill');
+const confPct   = $('conf-pct');
+const ringFg    = $('ring-fg');
+
+/* ════════════════════════════════════════════════════════════════
+   PARTICLE SYSTEM
+════════════════════════════════════════════════════════════════ */
+const pc = $('particles-canvas');
+const pcx = pc.getContext('2d');
+
+function resizeParticles() {
+  pc.width = window.innerWidth;
+  pc.height = window.innerHeight;
 }
 
-/* =================================================================
-   FINGER EXTENSION LOGIC
-   Landmark indices (MediaPipe Hands):
-   Wrist: 0 | Thumb: 1-4 | Index: 5-8 | Middle: 9-12
-   Ring: 13-16 | Pinky: 17-20
-   ================================================================= */
-function getFingerStates(lm) {
-  // For each non-thumb finger: tip.y < pip.y means extended (tip is above pip)
-  const indexUp  = lm[8].y  < lm[6].y;
-  const middleUp = lm[12].y < lm[10].y;
-  const ringUp   = lm[16].y < lm[14].y;
-  const pinkyUp  = lm[20].y < lm[18].y;
+function initParticles() {
+  resizeParticles();
+  S.particles = Array.from({length:90}, () => makeParticle());
+  animParticles();
+}
 
-  // Thumb: use distance from thumb tip to index MCP as a heuristic
-  const thumbTip  = lm[4];
-  const indexMcp  = lm[5];
-  const thumbDist = Math.hypot(thumbTip.x - indexMcp.x, thumbTip.y - indexMcp.y);
-  const thumbUp   = thumbDist > 0.10;
+function makeParticle() {
+  return {
+    x: Math.random() * pc.width,
+    y: Math.random() * pc.height,
+    r: Math.random() * 1.8 + 0.4,
+    vx: (Math.random()-.5) * 0.4,
+    vy: (Math.random()-.5) * 0.4,
+    alpha: Math.random() * 0.5 + 0.1,
+    color: Math.random() > 0.5 ? '#00e5ff' : '#a855f7',
+  };
+}
 
-  return { thumbUp, indexUp, middleUp, ringUp, pinkyUp };
+function animParticles() {
+  pcx.clearRect(0, 0, pc.width, pc.height);
+  const hx = S.handPos.x * pc.width;
+  const hy = S.handPos.y * pc.height;
+
+  S.particles.forEach(p => {
+    // Repel from hand
+    const dx = p.x - hx, dy = p.y - hy;
+    const d  = Math.sqrt(dx*dx + dy*dy);
+    if (d < 160 && S.handsData.length > 0) {
+      const f = (160-d)/160 * 1.5;
+      p.vx += (dx/d) * f * 0.08;
+      p.vy += (dy/d) * f * 0.08;
+    }
+
+    // Dampen
+    p.vx *= 0.98; p.vy *= 0.98;
+    p.x += p.vx; p.y += p.vy;
+
+    // Wrap
+    if (p.x < 0) p.x = pc.width;
+    if (p.x > pc.width) p.x = 0;
+    if (p.y < 0) p.y = pc.height;
+    if (p.y > pc.height) p.y = 0;
+
+    pcx.beginPath();
+    pcx.arc(p.x, p.y, p.r, 0, Math.PI*2);
+    pcx.fillStyle = p.color;
+    pcx.globalAlpha = p.alpha;
+    pcx.fill();
+  });
+
+  // Draw connections between nearby particles
+  pcx.globalAlpha = 0.04;
+  for (let i = 0; i < S.particles.length; i++) {
+    for (let j = i+1; j < S.particles.length; j++) {
+      const a = S.particles[i], b = S.particles[j];
+      const dd = Math.hypot(a.x-b.x, a.y-b.y);
+      if (dd < 80) {
+        pcx.beginPath();
+        pcx.moveTo(a.x, a.y);
+        pcx.lineTo(b.x, b.y);
+        pcx.strokeStyle = '#00e5ff';
+        pcx.stroke();
+      }
+    }
+  }
+  pcx.globalAlpha = 1;
+  requestAnimationFrame(animParticles);
+}
+
+window.addEventListener('resize', resizeParticles);
+
+/* ════════════════════════════════════════════════════════════════
+   AUDIO ENGINE — 3 THEMES
+════════════════════════════════════════════════════════════════ */
+function initAudio() {
+  if (!S.audioCtx) S.audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+}
+
+function playTone(freq, type='sine', dur=0.12, vol=0.18, decay=true) {
+  if (!S.soundOn || !S.audioCtx) return;
+  try {
+    const osc = S.audioCtx.createOscillator();
+    const g   = S.audioCtx.createGain();
+    osc.connect(g); g.connect(S.audioCtx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, S.audioCtx.currentTime);
+    g.gain.setValueAtTime(vol, S.audioCtx.currentTime);
+    if (decay) g.gain.exponentialRampToValueAtTime(.001, S.audioCtx.currentTime + dur);
+    osc.start(); osc.stop(S.audioCtx.currentTime + dur);
+  } catch(e){}
+}
+
+const SOUNDS = {
+  scifi: {
+    'Open Hand':   ()=>{ playTone(880,'sine',.15); setTimeout(()=>playTone(1100,'sine',.1),80) },
+    'Fist':        ()=>playTone(110,'sawtooth',.12,.2),
+    'Peace':       ()=>{ playTone(660,'sine',.08); setTimeout(()=>playTone(880,'sine',.1),80) },
+    'Thumbs Up':   ()=>{ [440,660,880].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.08),i*70)) },
+    'Thumbs Down': ()=>{ [880,660,440].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.08),i*70)) },
+    'Pointing':    ()=>playTone(1200,'triangle',.15),
+    'Call Me':     ()=>{ [440,480,440].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.1,.15),i*90)) },
+  },
+  retro: {
+    'Open Hand':   ()=>playTone(523,'square',.1,.12),
+    'Fist':        ()=>playTone(100,'square',.12,.2),
+    'Peace':       ()=>{ playTone(659,'square',.06); setTimeout(()=>playTone(784,'square',.08),60) },
+    'Thumbs Up':   ()=>{ [261,329,392,523].forEach((f,i)=>setTimeout(()=>playTone(f,'square',.06,.12),i*60)) },
+    'Thumbs Down': ()=>{ [523,392,329,261].forEach((f,i)=>setTimeout(()=>playTone(f,'square',.06,.12),i*60)) },
+    'Pointing':    ()=>playTone(880,'square',.08,.1),
+    'Call Me':     ()=>{ [349,349,349].forEach((_,i)=>setTimeout(()=>playTone(349,'square',.08,.12),i*120)) },
+  },
+  nature: {
+    'Open Hand':   ()=>playTone(528,'sine',.18,.1),
+    'Fist':        ()=>playTone(196,'triangle',.18,.15),
+    'Peace':       ()=>{ [528,659].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.12),i*100)) },
+    'Thumbs Up':   ()=>{ [392,494,659].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.1,.1),i*80)) },
+    'Thumbs Down': ()=>{ [659,494,392].forEach((f,i)=>setTimeout(()=>playTone(f,'sine',.1,.1),i*80)) },
+    'Pointing':    ()=>playTone(784,'sine',.12,.1),
+    'Call Me':     ()=>{ playTone(392,'sine',.12); setTimeout(()=>playTone(494,'sine',.08),100) },
+  },
+};
+
+function playSoundFor(name) {
+  const pack = SOUNDS[S.soundTheme] || SOUNDS.scifi;
+  if (pack[name]) pack[name]();
+}
+
+/* ════════════════════════════════════════════════════════════════
+   GESTURE RECOGNITION
+════════════════════════════════════════════════════════════════ */
+function fingerStates(lm) {
+  const tipIds    = [4,8,12,16,20];
+  const pipAboves = [[4,3],[8,6],[12,10],[16,14],[20,18]];
+
+  const thumbDist = Math.hypot(lm[4].x-lm[5].x, lm[4].y-lm[5].y);
+  const thumb = thumbDist > 0.09;
+  const others = pipAboves.slice(1).map(([t,p]) => lm[t].y < lm[p].y);
+
+  return { thumb, index:others[0], middle:others[1], ring:others[2], pinky:others[3] };
 }
 
 function recognizeGesture(lm) {
-  const { thumbUp, indexUp, middleUp, ringUp, pinkyUp } = getFingerStates(lm);
+  const {thumb,index,middle,ring,pinky} = fingerStates(lm);
+  const upright = lm[0].y > lm[9].y;
 
-  const wrist  = lm[0];
-  const midMcp = lm[9];
+  if (thumb && index && middle && ring && pinky)
+    return {name:'Open Hand',   emoji:'🖐️', conf:.95};
+  if (!thumb && !index && !middle && !ring && !pinky)
+    return {name:'Fist',        emoji:'✊', conf:.93};
+  if (index && middle && !ring && !pinky)
+    return {name:'Peace',       emoji:'✌️', conf:.93};
+  if (thumb && !index && !middle && !ring && !pinky)
+    return upright
+      ? {name:'Thumbs Up',   emoji:'👍', conf:.91}
+      : {name:'Thumbs Down', emoji:'👎', conf:.89};
+  if (!thumb && index && !middle && !ring && !pinky)
+    return {name:'Pointing',    emoji:'☝️', conf:.90};
+  if (thumb  && !index && !middle && !ring && pinky)
+    return {name:'Call Me',     emoji:'🤙', conf:.89};
 
-  // Is the hand held upright? (wrist below middle-knuckle)
-  const handUpright = wrist.y > midMcp.y;
-
-  // — Open Hand: all 5 extended
-  if (thumbUp && indexUp && middleUp && ringUp && pinkyUp)
-    return { name: 'Open Hand', emoji: '🖐️', confidence: 0.95 };
-
-  // — Fist: none extended
-  if (!thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp)
-    return { name: 'Fist', emoji: '✊', confidence: 0.92 };
-
-  // — Peace: index + middle up
-  if (indexUp && middleUp && !ringUp && !pinkyUp)
-    return { name: 'Peace', emoji: '✌️', confidence: 0.93 };
-
-  // — Thumbs Up / Down: only thumb extended
-  if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp)
-    return handUpright
-      ? { name: 'Thumbs Up',   emoji: '👍', confidence: 0.91 }
-      : { name: 'Thumbs Down', emoji: '👎', confidence: 0.88 };
-
-  // — Pointing Up: only index extended
-  if (!thumbUp && indexUp && !middleUp && !ringUp && !pinkyUp)
-    return { name: 'Pointing', emoji: '☝️', confidence: 0.90 };
-
-  // — Call Me: thumb + pinky extended
-  if (thumbUp && !indexUp && !middleUp && !ringUp && pinkyUp)
-    return { name: 'Call Me', emoji: '🤙', confidence: 0.89 };
-
-  return { name: 'No Gesture', emoji: '❓', confidence: 0.40 };
+  return {name:'No Gesture', emoji:'❓', conf:.3};
 }
 
-/* =================================================================
-   WEB AUDIO API — SOUND EFFECTS
-   ================================================================= */
-function initAudio() {
-  if (!state.audioCtx) {
-    state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-  }
-}
-
-/**
- * Play a short synthesized tone.
- * @param {number} freq  - Frequency in Hz
- * @param {string} type  - Oscillator type: 'sine'|'square'|'triangle'|'sawtooth'
- * @param {number} dur   - Duration in seconds
- * @param {number} vol   - Gain (0–1)
- */
-function playTone(freq, type = 'sine', dur = 0.12, vol = 0.2) {
-  if (!state.soundEnabled || !state.audioCtx) return;
-  try {
-    const osc  = state.audioCtx.createOscillator();
-    const gain = state.audioCtx.createGain();
-    osc.connect(gain);
-    gain.connect(state.audioCtx.destination);
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, state.audioCtx.currentTime);
-    gain.gain.setValueAtTime(vol, state.audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + dur);
-    osc.start();
-    osc.stop(state.audioCtx.currentTime + dur);
-  } catch(e) {}
-}
-
-const GESTURE_SOUNDS = {
-  'Open Hand':   () => playTone(523, 'sine',     0.15),
-  'Fist':        () => playTone(130, 'sawtooth',  0.1, 0.15),
-  'Peace':       () => { playTone(523, 'sine', 0.08); setTimeout(() => playTone(659, 'sine', 0.08), 90); },
-  'Thumbs Up':   () => { playTone(440, 'sine', 0.08); setTimeout(() => playTone(880, 'sine', 0.12), 80); },
-  'Thumbs Down': () => { playTone(440, 'sine', 0.08); setTimeout(() => playTone(220, 'sine', 0.12), 80); },
-  'Pointing':    () => playTone(660, 'triangle', 0.12),
-  'Call Me':     () => { [440,480,440].forEach((f,i) => setTimeout(() => playTone(f,'sine',0.08,0.15), i*80)); },
-};
-
-/* =================================================================
-   UI UPDATE — GESTURE DISPLAY
-   ================================================================= */
-let lastDisplayedGesture = '';
-
-function updateGestureDisplay(gesture, confidence) {
-  // Update emoji with pop animation if gesture changed
-  if (gesture.name !== lastDisplayedGesture) {
-    gestureEmoji.classList.remove('pop');
-    void gestureEmoji.offsetWidth; // reflow
-    gestureEmoji.classList.add('pop');
-    lastDisplayedGesture = gesture.name;
-
-    // Play sound
-    if (GESTURE_SOUNDS[gesture.name]) GESTURE_SOUNDS[gesture.name]();
-
-    // Highlight reference grid
-    document.querySelectorAll('.gesture-chip').forEach(el => {
-      el.classList.toggle('active-gesture', el.dataset.gesture === gesture.name);
-    });
-  }
-
-  gestureEmoji.textContent = gesture.emoji;
-  gestureName.textContent = gesture.name === 'No Gesture' ? 'Waiting for hands…' : gesture.name;
-
-  // Confidence metrics
-  const pct = Math.round(confidence * 100);
-  confBar.style.width = pct + '%';
-  confPct.textContent = pct + '%';
-
-  // SVG ring (circumference ≈ 2πr = 2π×55 ≈ 345.4)
-  const ringCircumference = 345.4;
-  confRing.style.strokeDashoffset = ringCircumference * (1 - confidence);
-}
-
-/* =================================================================
-   GESTURE HISTORY
-   ================================================================= */
-function addToHistory(gesture, confidence) {
-  if (gesture.name === 'No Gesture') return;
+/* ════════════════════════════════════════════════════════════════
+   GESTURE DEBOUNCE — register stable gesture after 0.8s
+════════════════════════════════════════════════════════════════ */
+function processGestureBuffer(rawName) {
   const now = Date.now();
+  S.gBuffer = S.gBuffer.filter(e => now - e.t < S.debounceMs);
+  S.gBuffer.push({name:rawName, t:now});
 
-  // Debounce — don't add same gesture repeatedly
-  if (gesture.name === state.lastHistoryGesture && (now - state.lastHistoryTime) < state.historyDebounce) return;
+  if (S.gBuffer.length < 4) return S.stableGesture;
 
-  state.lastHistoryGesture = gesture.name;
-  state.lastHistoryTime    = now;
-
-  const entry = {
-    gesture,
-    confidence,
-    time: new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
-  };
-
-  state.gestureHistory.unshift(entry);
-  if (state.gestureHistory.length > state.maxHistory) state.gestureHistory.pop();
-
-  renderHistory();
+  const counts = {};
+  S.gBuffer.forEach(e => counts[e.name] = (counts[e.name]||0)+1);
+  const top = Object.entries(counts).sort((a,b)=>b[1]-a[1])[0];
+  if (top && top[1]/S.gBuffer.length > 0.65 && top[0] !== 'No Gesture') {
+    return top[0];
+  }
+  return S.stableGesture;
 }
 
-function renderHistory() {
-  if (state.gestureHistory.length === 0) {
-    historyList.innerHTML = '<div class="history-empty">No gestures detected yet…</div>';
-    return;
+/* ════════════════════════════════════════════════════════════════
+   DRAWING — colored landmarks
+════════════════════════════════════════════════════════════════ */
+function drawHand(landmarks, w, h) {
+  // Draw connections
+  HC.forEach(([i,j]) => {
+    const a = landmarks[i], b = landmarks[j];
+    const gr = ctx.createLinearGradient(a.x*w,a.y*h,b.x*w,b.y*h);
+    gr.addColorStop(0,'rgba(0,229,255,.5)');
+    gr.addColorStop(1,'rgba(168,85,247,.5)');
+    ctx.beginPath();
+    ctx.moveTo(a.x*w, a.y*h);
+    ctx.lineTo(b.x*w, b.y*h);
+    ctx.strokeStyle = gr;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  // Draw landmarks
+  landmarks.forEach((lm,i) => {
+    const x = lm.x*w, y = lm.y*h;
+    const isTip = [4,8,12,16,20].includes(i);
+    const isWrist = i === 0;
+    const col = LM_COLOR[i] || LM_COLOR._default;
+    const r = isTip ? 7 : isWrist ? 6 : 3.5;
+
+    // Glow ring for fingertips
+    if (isTip || isWrist) {
+      ctx.beginPath();
+      ctx.arc(x, y, r+5, 0, Math.PI*2);
+      ctx.fillStyle = col+'22';
+      ctx.fill();
+    }
+
+    // Main dot
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI*2);
+    ctx.fillStyle = col;
+    ctx.fill();
+
+    // Shine
+    ctx.beginPath();
+    ctx.arc(x-r*.3, y-r*.3, r*.35, 0, Math.PI*2);
+    ctx.fillStyle = 'rgba(255,255,255,.55)';
+    ctx.fill();
+  });
+}
+
+/* ════════════════════════════════════════════════════════════════
+   MEDIAPIPE RESULTS
+════════════════════════════════════════════════════════════════ */
+function onResults(results) {
+  if (canvasEl.width !== videoEl.videoWidth) {
+    canvasEl.width  = videoEl.videoWidth  || 640;
+    canvasEl.height = videoEl.videoHeight || 480;
+  }
+  ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+
+  const hands     = results.multiHandLandmarks || [];
+  const handedness= results.multiHandedness     || [];
+
+  S.handsData = [];
+  $('hud-hands').textContent = `${hands.length} Hand${hands.length!==1?'s':''}`;
+
+  // Chirality badges
+  const chirDiv = $('chir-badges');
+  chirDiv.innerHTML = '';
+
+  let primaryGesture = null;
+  let primaryConf    = 0;
+
+  hands.forEach((lm, i) => {
+    drawHand(lm, canvasEl.width, canvasEl.height);
+
+    const g    = recognizeGesture(lm);
+    const side = handedness[i]?.label || 'Right';
+
+    S.handsData.push({gesture:g.name, conf:g.conf, side, wristX:lm[0].x, wristY:lm[0].y});
+
+    // Update hand position for particles (use first hand)
+    if (i === 0) S.handPos = {x: lm[0].x, y: lm[0].y};
+
+    // Chirality badge
+    const badge = document.createElement('div');
+    badge.className = `chir-badge chir-${side==='Left'?'left':'right'}`;
+    badge.textContent = side;
+    badge.style.left  = (lm[0].x * 100) + '%';
+    badge.style.top   = Math.max(0, (lm[0].y * 100) - 8) + '%';
+    chirDiv.appendChild(badge);
+
+    if (g.conf > primaryConf) { primaryGesture = g; primaryConf = g.conf; }
+  });
+
+  if (hands.length === 0) {
+    primaryGesture = {name:'No Gesture', emoji:'❓', conf:0};
+    primaryConf    = 0;
+    S.handPos      = {x:.5, y:.5};
   }
 
-  historyList.innerHTML = state.gestureHistory.map((e, i) => `
-    <div class="history-item" style="opacity:${1 - i * 0.15}">
-      <span class="history-emoji">${e.gesture.emoji}</span>
-      <div class="history-info">
-        <div class="history-gesture-name">${e.gesture.name}</div>
-        <div class="history-time">${e.time}</div>
-      </div>
-      <span class="history-conf">${Math.round(e.confidence * 100)}%</span>
-    </div>
-  `).join('');
+  S.rawGesture = primaryGesture;
+  S.rawConf    = primaryConf;
+
+  // Debounced stable gesture
+  const prevStable = S.stableGesture;
+  S.stableGesture  = processGestureBuffer(primaryGesture.name);
+
+  // Always update UI with raw (smooth feedback)
+  updateCoreFreePlay(primaryGesture, primaryConf);
+
+  // Stable gesture changed → process actions
+  if (S.stableGesture && S.stableGesture !== prevStable && S.stableGesture !== 'No Gesture') {
+    onStableGesture(S.stableGesture, primaryConf);
+  }
+
+  // FPS
+  S.fpsCount++;
+  const now = performance.now();
+  if (now - S.fpsInterval >= 1000) {
+    S.fps = Math.round(S.fpsCount / ((now-S.fpsInterval)/1000));
+    S.fpsCount = 0; S.fpsInterval = now;
+    $('hud-fps').textContent = `${S.fps} FPS`;
+  }
 }
 
-/* =================================================================
-   ROCK PAPER SCISSORS GAME
-   ================================================================= */
-function updateRPS(gestureName) {
-  const RPS_MAP = { 'Fist': 'rock', 'Open Hand': 'paper', 'Peace': 'scissors' };
-  const choice  = RPS_MAP[gestureName];
+/* Runs when a NEW stable gesture is confirmed */
+function onStableGesture(name, conf) {
+  // Logo pulse
+  logoIcon.classList.remove('pulse');
+  void logoIcon.offsetWidth;
+  logoIcon.classList.add('pulse');
 
+  // Sound
+  playSoundFor(name);
+
+  // Stats
+  S.totalG++;
+  S.gCounts[name] = (S.gCounts[name]||0)+1;
+  S.confSum += conf; S.confCount++;
+
+  // Streak
+  handleStreak(name);
+
+  // History
+  addHistory({name, conf});
+
+  // Combo check
+  S.recentG.push({name, t:Date.now()});
+  if (S.recentG.length > 6) S.recentG.shift();
+  checkCombos();
+
+  // Gesture guide highlight
+  $$('.g-chip').forEach(el => el.classList.toggle('lit', el.dataset.g === name));
+
+  // Mode-specific handlers
+  handleModeGesture(name, conf);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   FREE PLAY UI UPDATE
+════════════════════════════════════════════════════════════════ */
+let lastDisplayG = '';
+function updateCoreFreePlay(gesture, conf) {
+  const pct = Math.round(conf*100);
+  confFill.style.width = pct + '%';
+  confPct.textContent  = pct + '%';
+
+  // Ring (circumference ≈ 2π×60 ≈ 376.99)
+  const rc = 376.99;
+  ringFg.style.strokeDashoffset = rc*(1-conf);
+
+  if (gesture.name !== lastDisplayG) {
+    lastDisplayG = gesture.name;
+    gEmoji.classList.remove('pop');
+    gName.classList.remove('new');
+    void gEmoji.offsetWidth;
+    gEmoji.classList.add('pop');
+    gName.classList.add('new');
+  }
+
+  gEmoji.textContent = gesture.emoji;
+  gName.textContent  = gesture.name === 'No Gesture' ? 'Waiting for hands…' : gesture.name;
+
+  // Multi-hand chips
+  const row = $('hand-row');
+  row.innerHTML = S.handsData.map(h =>
+    `<div class="hand-chip ${h.side==='Left'?'L':'R'}">${h.gesture === 'No Gesture'?'?':h.gesture} · ${h.side}</div>`
+  ).join('');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   HISTORY
+════════════════════════════════════════════════════════════════ */
+function addHistory(g) {
+  const now = Date.now();
+  if (g.name === S.lastHistG && now - S.lastHistTime < 1500) return;
+  S.lastHistG = g.name; S.lastHistTime = now;
+
+  const ge = GESTURES.find(x=>x.name===g.name);
+  const emoji = ge ? ge.emoji : '❓';
+  const time  = new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit'});
+
+  S.history.unshift({name:g.name, emoji, conf:g.conf, time});
+  if (S.history.length > S.maxHist) S.history.pop();
+
+  const el = $('hist-list');
+  el.innerHTML = S.history.map((h,i)=>`
+    <div class="hist-item" style="opacity:${1 - i*.14}">
+      <span class="hi-emoji">${h.emoji}</span>
+      <div class="hi-info"><div class="hi-name">${h.name}</div><div class="hi-time">${h.time}</div></div>
+      <span class="hi-conf">${Math.round(h.conf*100)}%</span>
+    </div>`).join('') || '<div style="color:var(--t3);font-size:.78rem;text-align:center;padding:16px">No gestures yet…</div>';
+}
+
+/* ════════════════════════════════════════════════════════════════
+   STREAK
+════════════════════════════════════════════════════════════════ */
+function handleStreak(name) {
+  clearTimeout(S.streakResetTimer);
+  S.streak++;
+  S.xp += 5 + Math.min(S.streak, 10);
+
+  const se  = $('streak-emoji');
+  const sv  = $('streak-val');
+  sv.textContent = S.streak;
+  se.style.transform = 'scale(1.4)';
+  setTimeout(()=>se.style.transform='scale(1)', 300);
+
+  if (S.streak >= 3) se.textContent = '🔥';
+  else                se.textContent = '💫';
+
+  updateXP();
+
+  S.streakResetTimer = setTimeout(()=>{
+    S.streak = 0;
+    sv.textContent = 0;
+    se.textContent = '🔥';
+  }, 3000);
+}
+
+function updateXP() {
+  const level   = Math.floor(S.xp / 200) + 1;
+  const progress= (S.xp % 200) / 200;
+  $('xp-level').textContent  = `Lvl ${level}`;
+  $('xp-val').textContent    = `${S.xp} XP`;
+  $('xp-fill').style.width   = (progress*100) + '%';
+}
+
+/* ════════════════════════════════════════════════════════════════
+   COMBO SYSTEM
+════════════════════════════════════════════════════════════════ */
+function checkCombos() {
+  const recent = S.recentG.slice(-5).map(x=>x.name);
+  COMBOS.forEach(combo => {
+    const sl = combo.seq.length;
+    if (recent.length < sl) return;
+    const last = recent.slice(-sl);
+    if (last.join('|') === combo.seq.join('|')) {
+      showCombo(combo);
+    }
+  });
+}
+
+function showCombo(combo) {
+  S.xp += combo.xp;
+  updateXP();
+  $('combo-name-text').textContent = combo.emoji + ' ' + combo.name;
+  $('combo-xp-text').textContent   = `+${combo.xp} XP`;
+  const el = $('combo-popup');
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  setTimeout(()=>el.classList.remove('show'), 2800);
+  playTone(880,'sine',.1); setTimeout(()=>playTone(1100,'sine',.1),100);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   MODE GESTURE ROUTING
+════════════════════════════════════════════════════════════════ */
+function handleModeGesture(name, conf) {
+  if (S.activeMode === 'trainer') handleTrainer(name,conf);
+  if (S.activeMode === 'speed'  ) handleSpeedTest(name,conf);
+  if (S.activeMode === 'rps'    ) handleRPS(name);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   TRAINER MODE
+════════════════════════════════════════════════════════════════ */
+function nextTrainerGesture() {
+  S.trainerIdx = (S.trainerIdx + 1) % TRAINER_GESTURES.length;
+  const t = TRAINER_GESTURES[S.trainerIdx];
+  $('tr-target-emoji').textContent = t.emoji;
+  $('tr-target-name').textContent  = t.name;
+  const g = $('tr-grade');
+  g.textContent = 'Show the gesture above ☝️';
+  g.className   = 'trainer-grade grade-waiting';
+  S.trainerLocked = false;
+}
+
+function handleTrainer(name, conf) {
+  if (S.trainerLocked) return;
+  const target = TRAINER_GESTURES[S.trainerIdx].name;
+  const g = $('tr-grade');
+  S.trainerTotal++;
+
+  if (name === target) {
+    S.trainerCorrect++;
+    S.xp += 20; updateXP();
+    if (conf > .85) {
+      g.textContent='🌟 Great!'; g.className='trainer-grade grade-great';
+    } else if (conf > .65) {
+      g.textContent='👍 Good!';  g.className='trainer-grade grade-good';
+    } else {
+      g.textContent='OK ✓';      g.className='trainer-grade grade-good';
+    }
+    S.trainerLocked = true;
+    setTimeout(()=>nextTrainerGesture(), 1800);
+  } else {
+    g.textContent='❌ Keep trying…'; g.className='trainer-grade grade-miss';
+  }
+
+  $('tr-correct').textContent = S.trainerCorrect;
+  $('tr-total').textContent   = S.trainerTotal;
+  $('tr-acc').textContent     = S.trainerTotal > 0
+    ? Math.round((S.trainerCorrect/S.trainerTotal)*100)+'%'
+    : '—';
+}
+
+function resetTrainer() {
+  S.trainerCorrect=0; S.trainerTotal=0; S.trainerLocked=false;
+  S.trainerIdx = -1;
+  nextTrainerGesture();
+  $('tr-correct').textContent='0';
+  $('tr-total').textContent='0';
+  $('tr-acc').textContent='—';
+}
+
+/* ════════════════════════════════════════════════════════════════
+   SPEED TEST MODE
+════════════════════════════════════════════════════════════════ */
+let stIntervalId = null;
+function startSpeedTest() {
+  if (S.stPhase !== 'idle') return;
+  S.stPhase = 'countdown';
+  S.stResults = [];
+  $('st-results').innerHTML = '';
+  $('st-start-btn').disabled = true;
+
+  let c = 3;
+  $('st-countdown').textContent = c;
+  $('st-prompt').textContent    = 'Get ready…';
+
+  const ci = setInterval(()=>{
+    c--;
+    if (c > 0) { $('st-countdown').textContent = c; }
+    else {
+      clearInterval(ci);
+      $('st-countdown').textContent = 'GO!';
+      setTimeout(()=>nextSpeedRound(), 400);
+    }
+  }, 1000);
+}
+
+function nextSpeedRound() {
+  if (S.stResults.length >= 5) { endSpeedTest(); return; }
+
+  const choices = SPEED_GESTURES;
+  S.stTarget = choices[Math.floor(Math.random()*choices.length)];
+  S.stStart  = performance.now();
+  S.stPhase  = 'running';
+
+  $('st-countdown').innerHTML = `<span style="font-size:4.5rem">${S.stTarget.emoji}</span>`;
+  $('st-prompt').textContent  = `Show: ${S.stTarget.name} — Round ${S.stResults.length+1}/5`;
+}
+
+function handleSpeedTest(name, conf) {
+  if (S.stPhase !== 'running' || !S.stTarget) return;
+  if (name !== S.stTarget.name) return;
+
+  const ms  = Math.round(performance.now() - S.stStart);
+  const cls = ms < 500 ? 'fast' : ms < 1000 ? 'medium' : 'slow';
+  S.stResults.push({name, emoji:S.stTarget.emoji, ms, cls});
+
+  S.xp += Math.max(5, Math.round(80 - ms/20)); updateXP();
+
+  // Show result
+  const el = $('st-results');
+  el.innerHTML = S.stResults.map((r,i)=>`
+    <div class="st-result-item">
+      <span>${i+1}. ${r.emoji} ${r.name}</span>
+      <span class="st-ms ${r.cls}">${r.ms}ms</span>
+    </div>`).join('');
+
+  S.stPhase = 'pause';
+  $('st-countdown').textContent = '✓';
+  setTimeout(()=>nextSpeedRound(), 900);
+}
+
+function endSpeedTest() {
+  S.stPhase = 'idle';
+  const avg = Math.round(S.stResults.reduce((a,r)=>a+r.ms,0)/S.stResults.length);
+  const cls = avg < 500 ? 'fast' : avg < 1000 ? 'medium' : 'slow';
+  $('st-countdown').innerHTML = `<span class="st-timer ${cls}">${avg}ms avg</span>`;
+  $('st-prompt').textContent = '🎉 Test complete! Avg reaction time.';
+  $('st-start-btn').disabled = false;
+  toast(`Speed test done! Avg: ${avg}ms`);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   RPS — BEST OF 5
+════════════════════════════════════════════════════════════════ */
+let rpsThinkTimer = null;
+
+function handleRPS(name) {
+  const choice = RPS_MAP[name];
   if (!choice) {
     // Not an RPS gesture
-    if (state.rpsHoldStart !== null) {
-      state.rpsHoldStart = null;
-      state.rpsPlayed    = false;
-    }
+    S.rpsHoldStart = null; S.rpsLastChoice = null; S.rpsPlayed = false;
+    $('hold-bar').style.width = '0%';
     return;
   }
 
-  const now = Date.now();
+  const now  = Date.now();
+  const done = S.rpsRounds.length >= RPS_TOTAL_ROUNDS;
+  if (done || S.rpsPlayed) return;
 
-  // Track hold duration
-  if (choice !== state.rpsLastGesture) {
-    state.rpsLastGesture = choice;
-    state.rpsHoldStart   = now;
-    state.rpsPlayed      = false;
-    rpsYou.textContent   = RPS_EMOJIS[choice] + '?';
+  if (choice !== S.rpsLastChoice) {
+    S.rpsLastChoice = choice;
+    S.rpsHoldStart  = now;
+    $('rps-you').textContent = RPS_EMOJI[choice];
     return;
   }
 
-  // Already played this round
-  if (state.rpsPlayed) return;
+  // Update hold bar
+  const held = now - S.rpsHoldStart;
+  const pct  = Math.min(100, (held / S.rpsHoldDur) * 100);
+  $('hold-bar').style.width = pct + '%';
 
-  // Check if held long enough
-  if (now - state.rpsHoldStart < state.rpsHoldDuration) {
-    const pct = Math.min(100, Math.round(((now - state.rpsHoldStart) / state.rpsHoldDuration) * 100));
-    rpsYou.textContent = RPS_EMOJIS[choice] + `\n${pct}%`;
-    return;
-  }
+  if (held < S.rpsHoldDur) return;
 
   // Play round!
-  state.rpsPlayed = true;
-  const aiChoice  = RPS_CHOICES[Math.floor(Math.random() * 3)];
+  S.rpsPlayed = true;
+  const aiChoice = ['rock','paper','scissors'][Math.floor(Math.random()*3)];
 
-  rpsYou.textContent = RPS_EMOJIS[choice];
-  rpsAi.textContent  = RPS_EMOJIS[aiChoice];
+  // AI thinking animation
+  $('rps-ai').classList.add('thinking');
+  let tc = 0;
+  const choices = ['✊','🖐️','✌️'];
+  const th = setInterval(()=>{
+    $('rps-ai').textContent = choices[tc++ % 3];
+  }, 100);
 
+  setTimeout(()=>{
+    clearInterval(th);
+    $('rps-ai').classList.remove('thinking');
+    $('rps-ai').textContent = RPS_EMOJI[aiChoice];
+    resolveRPS(choice, aiChoice);
+  }, 800);
+}
+
+function resolveRPS(you, ai) {
   let result, cls;
-  if (choice === aiChoice) {
-    result = "It's a Draw! 🤝";  cls = 'draw'; state.rpsScore.draws++;
-    playTone(330, 'sine', 0.2);
+  if (you === ai) {
+    result='Draw 🤝'; cls='draw';
+    $('rps-draws').textContent = ++$('rps-draws')._v||1;
   } else if (
-    (choice === 'rock'     && aiChoice === 'scissors') ||
-    (choice === 'scissors' && aiChoice === 'paper')    ||
-    (choice === 'paper'    && aiChoice === 'rock')
+    (you==='rock'&&ai==='scissors')||(you==='scissors'&&ai==='paper')||(you==='paper'&&ai==='rock')
   ) {
-    result = "You Win! 🎉";  cls = 'win'; state.rpsScore.wins++;
-    playTone(880, 'sine', 0.25, 0.3);
+    result='You Win! 🎉'; cls='win';
+    launchConfetti();
+    S.xp+=30; updateXP();
   } else {
-    result = "AI Wins! 🤖";  cls = 'lose'; state.rpsScore.loss++;
-    playTone(110, 'sawtooth', 0.2, 0.2);
+    result='AI Wins! 🤖'; cls='lose';
   }
 
-  rpsResult.textContent = result;
-  rpsResult.className = `rps-result ${cls}`;
-  rpsWins.textContent  = state.rpsScore.wins;
-  rpsDraws.textContent = state.rpsScore.draws;
-  rpsLoss.textContent  = state.rpsScore.loss;
+  const rr = $('rps-result');
+  rr.textContent = result; rr.className = `rps-result ${cls}`;
+  S.rpsRounds.push(cls);
 
-  // Reset for next round after 2.5s
-  setTimeout(() => {
-    state.rpsLastGesture = null;
-    state.rpsHoldStart   = null;
-    state.rpsPlayed      = false;
-    rpsYou.textContent   = '❓';
-    rpsAi.textContent    = '🤖';
-    rpsResult.textContent = 'Show a gesture to play!';
-    rpsResult.className   = 'rps-result';
-  }, 2500);
+  // Update round dots
+  const dots = $$('.round-dot');
+  S.rpsRounds.forEach((r,i) => {
+    dots[i].className = `round-dot ${r}`;
+  });
+
+  // Scores
+  const w = S.rpsRounds.filter(r=>r==='win').length;
+  const l = S.rpsRounds.filter(r=>r==='lose').length;
+  const d = S.rpsRounds.filter(r=>r==='draw').length;
+  $('rps-wins').textContent  = w;
+  $('rps-draws').textContent = d;
+  $('rps-loss').textContent  = l;
+
+  // Check if someone won majority or all rounds played
+  const toWin = Math.ceil(RPS_TOTAL_ROUNDS/2);
+  const done  = w >= toWin || l >= toWin || S.rpsRounds.length >= RPS_TOTAL_ROUNDS;
+
+  setTimeout(()=>{
+    S.rpsPlayed = false; S.rpsLastChoice = null; S.rpsHoldStart = null;
+    $('hold-bar').style.width = '0%';
+    if (done) setTimeout(()=>showMatchSummary(w,l,d), 600);
+  }, 1500);
 }
 
-/* =================================================================
-   FPS COUNTER
-   ================================================================= */
-function updateFPS() {
-  state.frameCount++;
-  const now  = performance.now();
-  const diff = now - state.fpsUpdateInterval;
-  if (diff >= 1000) {
-    state.fps = Math.round(state.frameCount / (diff / 1000));
-    state.frameCount = 0;
-    state.fpsUpdateInterval = now;
-    fpsBadge.textContent = `${state.fps} FPS`;
+function showMatchSummary(w,l,d) {
+  const ms = $('match-summary');
+  const trophy = w>l ? '🏆' : l>w ? '💀' : '🤝';
+  const heading = w>l ? 'You Win!' : l>w ? 'AI Wins!' : "It's a Draw!";
+  const cls     = w>l ? 'win'      : l>w ? 'lose'      : 'draw';
+  $('ms-trophy').textContent  = trophy;
+  $('ms-heading').textContent = heading;
+  $('ms-heading').className   = `ms-heading ${cls}`;
+  $('ms-score').textContent   = `${w} wins · ${l} losses · ${d} draws`;
+  ms.classList.add('show');
+  if (w>l) launchConfetti();
+}
+
+function restartRPS() {
+  S.rpsRounds=[]; S.rpsPlayed=false; S.rpsLastChoice=null; S.rpsHoldStart=null;
+  $('rps-result').textContent='Show ✊🖐️✌️ to play!';
+  $('rps-result').className='rps-result';
+  $('rps-wins').textContent=0; $('rps-draws').textContent=0; $('rps-loss').textContent=0;
+  $('rps-you').textContent='❓'; $('rps-ai').textContent='🤖';
+  $('hold-bar').style.width='0%';
+  $$('.round-dot').forEach(d=>d.className='round-dot');
+  $('match-summary').classList.remove('show');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   STATS PANEL
+════════════════════════════════════════════════════════════════ */
+function updateStats() {
+  $('stat-total').textContent   = S.totalG;
+  $('stat-avgconf').textContent = S.confCount>0 ? Math.round(S.confSum/S.confCount*100)+'%' : '—';
+  $('stat-accuracy').textContent= S.trainerTotal>0
+    ? Math.round((S.trainerCorrect/S.trainerTotal)*100)+'%' : '—';
+
+  const sess = Math.floor((Date.now()-S.sessionStart)/1000);
+  const mm   = String(Math.floor(sess/60)).padStart(2,'0');
+  const ss   = String(sess%60).padStart(2,'0');
+  $('stat-duration').textContent = `${mm}:${ss}`;
+  $('session-timer').textContent = `${mm}:${ss}`;
+
+  // Bar chart
+  const bc   = $('bar-chart');
+  const total= Math.max(1, Object.values(S.gCounts).reduce((a,b)=>a+b,0));
+  const sorted= Object.entries(S.gCounts).sort((a,b)=>b[1]-a[1]).slice(0,7);
+  bc.innerHTML = sorted.map(([name,cnt])=>`
+    <div class="bc-row">
+      <div class="bc-label">${GESTURES.find(g=>g.name===name)?.emoji||''} ${name.split(' ')[0]}</div>
+      <div class="bc-track"><div class="bc-fill" style="width:${Math.round(cnt/total*100)}%"></div></div>
+      <div class="bc-val">${cnt}</div>
+    </div>`).join('');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   LEADERBOARD
+════════════════════════════════════════════════════════════════ */
+function renderLeaderboard() {
+  const tb  = $('lb-body');
+  const em  = $('lb-empty');
+  const lb  = S.leaderboard.sort((a,b)=>b.wins-a.wins);
+  if (lb.length === 0) { tb.innerHTML=''; em.style.display='block'; return; }
+  em.style.display = 'none';
+  const rankCls = ['gold','silver','bronze'];
+  tb.innerHTML = lb.map((e,i)=>`
+    <tr>
+      <td><span class="lb-rank ${rankCls[i]||''}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':i+1}</span></td>
+      <td class="lb-name">${escHtml(e.name)}</td>
+      <td class="lb-wins">${e.wins}</td>
+      <td class="lb-date">${e.date}</td>
+    </tr>`).join('');
+}
+
+function addToLeaderboard() {
+  const inp  = $('lb-name-input');
+  const name = inp.value.trim();
+  const wins = S.rpsRounds.filter(r=>r==='win').length;
+  if (!name) { toast('Enter your name first!'); return; }
+  if (wins === 0) { toast('Win at least one round first!'); return; }
+
+  S.leaderboard.push({
+    name, wins,
+    date: new Date().toLocaleDateString()
+  });
+  if (S.leaderboard.length > 20) S.leaderboard.sort((a,b)=>b.wins-a.wins).splice(20);
+  localStorage.setItem('hs_lb', JSON.stringify(S.leaderboard));
+  inp.value = '';
+  renderLeaderboard();
+  toast(`🏆 Added "${name}" with ${wins} wins!`);
+}
+
+function openLBEntry() {
+  $('match-summary').classList.remove('show');
+  switchMode('board');
+  setTimeout(()=>$('lb-name-input').focus(), 300);
+}
+
+function clearLeaderboard() {
+  if (!confirm('Clear all leaderboard scores?')) return;
+  S.leaderboard = [];
+  localStorage.removeItem('hs_lb');
+  renderLeaderboard();
+  toast('Leaderboard cleared.');
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ════════════════════════════════════════════════════════════════
+   CONFETTI
+════════════════════════════════════════════════════════════════ */
+function launchConfetti() {
+  const c   = document.createElement('div');
+  c.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:9990;overflow:hidden';
+  document.body.appendChild(c);
+  const colors = ['#00e5ff','#a855f7','#f0abfc','#10b981','#f59e0b','#ec4899'];
+  for (let i = 0; i < 80; i++) {
+    const p   = document.createElement('div');
+    const col = colors[i%colors.length];
+    const sz  = Math.random()*9+4;
+    p.style.cssText=`position:absolute;width:${sz}px;height:${sz}px;background:${col};left:${Math.random()*100}%;top:-16px;border-radius:${Math.random()>.5?'50%':'2px'};animation:confettiFall ${Math.random()*2.5+1.5}s ${Math.random()*.6}s ease-in forwards`;
+    c.appendChild(p);
+  }
+  setTimeout(()=>c.remove(), 5000);
+
+  // Inject confetti keyframe if not present
+  if (!document.getElementById('confetti-kf')) {
+    const s = document.createElement('style');
+    s.id='confetti-kf';
+    s.textContent='@keyframes confettiFall{to{transform:translateY(110vh) rotate(720deg);opacity:0}}';
+    document.head.appendChild(s);
   }
 }
 
-/* =================================================================
-   TOAST NOTIFICATIONS
-   ================================================================= */
-function toast(msg, dur = 2500) {
+/* ════════════════════════════════════════════════════════════════
+   TOAST
+════════════════════════════════════════════════════════════════ */
+function toast(msg, dur=2200) {
   const el = document.createElement('div');
-  el.className = 'toast';
-  el.textContent = msg;
-  $('toast-container').appendChild(el);
-  setTimeout(() => el.remove(), dur);
+  el.className='toast'; el.textContent=msg;
+  $('toasts').appendChild(el);
+  setTimeout(()=>el.remove(), dur);
 }
 
-/* =================================================================
-   SCREENSHOT CAPTURE
-   ================================================================= */
-function takeScreenshot() {
-  // Flash effect
-  flashOverlay.classList.add('flash');
-  setTimeout(() => flashOverlay.classList.remove('flash'), 200);
+/* ════════════════════════════════════════════════════════════════
+   SCREENSHOT
+════════════════════════════════════════════════════════════════ */
+function screenshot() {
+  const fl = $('flash');
+  fl.classList.add('go');
+  setTimeout(()=>fl.classList.remove('go'), 200);
 
-  // Create composite canvas (video + overlay)
   const snap = document.createElement('canvas');
   snap.width  = videoEl.videoWidth  || 640;
   snap.height = videoEl.videoHeight || 480;
   const sc = snap.getContext('2d');
 
-  if (!state.mirrored) sc.scale(-1, 1), sc.translate(-snap.width, 0);
-  sc.drawImage(videoEl, 0, 0, snap.width, snap.height);
-  if (!state.mirrored) sc.setTransform(1,0,0,1,0,0); // reset
+  if (!S.mirrored) { sc.save(); sc.scale(-1,1); sc.translate(-snap.width,0); }
+  sc.drawImage(videoEl,0,0,snap.width,snap.height);
+  if (!S.mirrored) sc.restore();
+  sc.drawImage(canvasEl,0,0,snap.width,snap.height);
 
-  // Draw gesture overlay canvas
-  sc.drawImage(canvasEl, 0, 0, snap.width, snap.height);
+  sc.font='bold 16px Outfit,sans-serif';
+  sc.fillStyle='rgba(255,255,255,.75)';
+  sc.fillText('🤚 HandSign AI', 12, snap.height-12);
 
-  // Watermark
-  sc.font = 'bold 18px Outfit, sans-serif';
-  sc.fillStyle = 'rgba(255,255,255,0.8)';
-  sc.fillText('🤚 HandSign AI', 14, snap.height - 14);
+  const a = document.createElement('a');
+  a.download=`handsign-${Date.now()}.png`;
+  a.href=snap.toDataURL('image/png');
+  a.click();
 
-  const link = document.createElement('a');
-  link.download = `handsign-${Date.now()}.png`;
-  link.href = snap.toDataURL('image/png');
-  link.click();
-
-  playTone(880, 'triangle', 0.1);
+  playTone(880,'triangle',.1);
   toast('📸 Screenshot saved!');
 }
 
-/* =================================================================
-   MEDIAPIPE HANDS SETUP
-   ================================================================= */
-let handsModel;
-
-async function initMediaPipe() {
-  setStatus('loading', 'Loading model…');
-  try {
-    handsModel = new Hands({
-      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
-    });
-
-    handsModel.setOptions({
-      maxNumHands:           2,
-      modelComplexity:       1,
-      minDetectionConfidence: 0.7,
-      minTrackingConfidence:  0.6,
-    });
-
-    handsModel.onResults(onResults);
-
-    setStatus('loading', 'Starting camera…');
-    await initCamera();
-  } catch (err) {
-    console.error('MediaPipe init error:', err);
-    setStatus('error', 'Error loading model');
-    $('noCameraOverlay').style.display = 'flex';
-  }
-}
-
-async function initCamera() {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
-    });
-    videoEl.srcObject = stream;
-
-    await new Promise(res => { videoEl.onloadedmetadata = res; });
-    await videoEl.play();
-
-    canvasEl.width  = videoEl.videoWidth;
-    canvasEl.height = videoEl.videoHeight;
-
-    $('noCameraOverlay').style.display = 'none';
-    setStatus('ready', 'Live');
-    hideLoadingScreen();
-    processLoop();
-  } catch (err) {
-    console.error('Camera error:', err);
-    setStatus('error', 'Camera denied');
-    $('noCameraOverlay').style.display = 'flex';
-    hideLoadingScreen();
-  }
-}
-
-/* =================================================================
-   FRAME PROCESSING LOOP
-   ================================================================= */
-async function processLoop() {
-  await handsModel.send({ image: videoEl });
-  updateFPS();
-  requestAnimationFrame(processLoop);
-}
-
-/* =================================================================
-   MEDIAPIPE RESULTS CALLBACK
-   ================================================================= */
-function onResults(results) {
-  // Resize canvas to match video
-  if (canvasEl.width !== videoEl.videoWidth || canvasEl.height !== videoEl.videoHeight) {
-    canvasEl.width  = videoEl.videoWidth;
-    canvasEl.height = videoEl.videoHeight;
-  }
-
-  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
-
-  const hands = results.multiHandLandmarks || [];
-  state.handsDetected = hands.length;
-  handCountBadge.textContent = `${hands.length} Hand${hands.length !== 1 ? 's' : ''}`;
-
-  if (hands.length === 0) {
-    updateGestureDisplay({ name: 'No Gesture', emoji: '❓' }, 0);
-    handLabels.innerHTML = '';
-    return;
-  }
-
-  const handGestures = [];
-  const handedness   = results.multiHandedness || [];
-
-  hands.forEach((landmarks, i) => {
-    // Draw connections
-    drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
-      color: 'rgba(0,229,255,0.5)',
-      lineWidth: 2,
-    });
-
-    // Draw landmarks
-    drawLandmarks(ctx, landmarks, {
-      color:     '#00e5ff',
-      fillColor: 'rgba(180,79,255,0.8)',
-      lineWidth: 1,
-      radius:    4,
-    });
-
-    // Highlight finger tips
-    [4, 8, 12, 16, 20].forEach(idx => {
-      const lm = landmarks[idx];
-      const x  = lm.x * canvasEl.width;
-      const y  = lm.y * canvasEl.height;
-
-      ctx.beginPath();
-      ctx.arc(x, y, 8, 0, Math.PI * 2);
-      ctx.fillStyle   = 'rgba(0,229,255,0.3)';
-      ctx.strokeStyle = '#00e5ff';
-      ctx.lineWidth   = 2;
-      ctx.fill();
-      ctx.stroke();
-      ctx.closePath();
-    });
-
-    const gesture = recognizeGesture(landmarks);
-    gesture.handLabel = handedness[i]?.label || 'Unknown';
-    handGestures.push(gesture);
+/* ════════════════════════════════════════════════════════════════
+   MODE SWITCHING
+════════════════════════════════════════════════════════════════ */
+function switchMode(mode) {
+  S.activeMode = mode;
+  $$('.tab-btn').forEach(b=>{
+    const active = b.dataset.mode === mode;
+    b.classList.toggle('active', active);
+    b.setAttribute('aria-selected', active);
   });
+  $$('.mp-section').forEach(p=>p.classList.remove('active'));
+  const panel = $(`panel-${mode}`);
+  if (panel) panel.classList.add('active');
 
-  // Primary gesture = highest confidence
-  handGestures.sort((a, b) => b.confidence - a.confidence);
-  const primary = handGestures[0];
-
-  updateGestureDisplay(primary, primary.confidence);
-  addToHistory(primary, primary.confidence);
-  updateRPS(primary.name);
-
-  // Multi-hand labels
-  handLabels.innerHTML = handGestures.map(g => `
-    <div class="hand-label ${g.handLabel === 'Left' ? 'left' : 'right'}">
-      ${g.emoji} ${g.handLabel}: ${g.name}
-    </div>
-  `).join('');
+  if (mode==='stats') updateStats();
+  if (mode==='board') renderLeaderboard();
 }
 
-/* =================================================================
-   STATUS BADGE
-   ================================================================= */
-function setStatus(type, text) {
-  statusBadge.className = `status-badge ${type}`;
-  statusText.textContent = text;
-}
+$$('.tab-btn').forEach(b=>b.addEventListener('click',()=>switchMode(b.dataset.mode)));
 
-function hideLoadingScreen() {
-  loadingScreen.classList.add('hidden');
-  setTimeout(() => loadingScreen.style.display = 'none', 700);
-}
-
-/* =================================================================
+/* ════════════════════════════════════════════════════════════════
    CONTROLS
-   ================================================================= */
-// Mirror toggle
-mirrorBtn.addEventListener('click', () => {
-  state.mirrored = !state.mirrored;
-  webcamWrapper.classList.toggle('mirrored', state.mirrored);
-  mirrorBtn.classList.toggle('active', state.mirrored);
-  toast(state.mirrored ? '↔ Mirror OFF' : '↔ Mirror ON');
+════════════════════════════════════════════════════════════════ */
+// Mirror
+$('mirror-btn').addEventListener('click',()=>{
+  S.mirrored = !S.mirrored;
+  $('cam-inner').classList.toggle('unmirrored', S.mirrored);
+  $('mirror-btn').classList.toggle('active', S.mirrored);
+  toast(S.mirrored ? '↔ Mirror OFF' : '↔ Mirror ON');
 });
 
-// Sound toggle
-soundBtn.addEventListener('click', () => {
+// Sound
+$('sound-btn').addEventListener('click',()=>{
   initAudio();
-  state.soundEnabled = !state.soundEnabled;
-  soundBtn.textContent = state.soundEnabled ? '🔊 Sound' : '🔇 Sound';
-  soundBtn.classList.toggle('active', state.soundEnabled);
-  if (state.soundEnabled) playTone(440, 'sine', 0.15);
-  toast(state.soundEnabled ? '🔊 Sound enabled' : '🔇 Sound disabled');
+  S.soundOn = !S.soundOn;
+  $('sound-btn').textContent  = S.soundOn ? '🔊' : '🔇';
+  $('sound-btn').classList.toggle('active', S.soundOn);
+  if (S.soundOn) playTone(440,'sine',.12);
+  toast(S.soundOn ? '🔊 Sound ON' : '🔇 Sound OFF');
+});
+
+// Sound theme dropdown
+$('stheme-btn').addEventListener('click',(e)=>{
+  e.stopPropagation();
+  // Position dropdown near the button
+  const dd = $('stheme-dd');
+  const b  = $('stheme-btn').getBoundingClientRect();
+  dd.style.top  = (b.bottom + 8) + 'px';
+  dd.style.right = (window.innerWidth - b.right) + 'px';
+  dd.style.position = 'fixed';
+  dd.classList.toggle('open');
+});
+
+document.addEventListener('click', ()=>$('stheme-dd').classList.remove('open'));
+
+$$('.stheme-opt').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    S.soundTheme = btn.dataset.theme;
+    $$('.stheme-opt').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    $('stheme-dd').classList.remove('open');
+    toast(`🎵 Sound theme: ${btn.textContent}`);
+  });
+});
+
+// Dark/Light mode
+$('theme-btn').addEventListener('click',()=>{
+  S.darkMode = !S.darkMode;
+  document.documentElement.dataset.theme = S.darkMode ? 'dark' : 'light';
+  $('theme-btn').textContent = S.darkMode ? '🌙' : '☀️';
+  toast(S.darkMode ? '🌙 Dark mode' : '☀️ Light mode');
 });
 
 // Screenshot
-screenshotBtn.addEventListener('click', takeScreenshot);
+$('shot-btn').addEventListener('click', screenshot);
 
-/* =================================================================
-   KEYBOARD SHORTCUTS
-   ================================================================= */
-document.addEventListener('keydown', (e) => {
-  if (e.key === 'm' || e.key === 'M') mirrorBtn.click();
-  if (e.key === 's' || e.key === 'S') soundBtn.click();
-  if (e.key === 'p' || e.key === 'P') screenshotBtn.click();
+// Shortcuts modal
+$('sk-btn').addEventListener('click',()=>$('shortcuts-modal').classList.add('show'));
+function closeShortcuts(){$('shortcuts-modal').classList.remove('show')}
+
+// Keyboard
+document.addEventListener('keydown',e=>{
+  const k = e.key.toLowerCase();
+  if (k==='m') $('mirror-btn').click();
+  if (k==='s') $('sound-btn').click();
+  if (k===' ') { e.preventDefault(); screenshot(); }
+  if (k==='d') $('theme-btn').click();
+  if (['1','2','3','4','5','6'].includes(k)) {
+    const modes=['freeplay','trainer','speed','rps','stats','board'];
+    switchMode(modes[+k-1]);
+  }
+  if (k==='escape') {
+    $('shortcuts-modal').classList.remove('show');
+    $('match-summary').classList.remove('show');
+    $('stheme-dd').classList.remove('open');
+  }
 });
 
-/* =================================================================
+/* ════════════════════════════════════════════════════════════════
+   LOADING PROGRESS
+════════════════════════════════════════════════════════════════ */
+function setProgress(pct, msg) {
+  ldBar.style.width = pct + '%';
+  ldMsg.textContent = msg;
+}
+
+function setStatus(type, msg) {
+  statusPill.className = `status-pill s-${type}`;
+  statusTxt.textContent = msg;
+}
+
+function hideLoading() {
+  const el = $('loading-screen');
+  el.classList.add('fade');
+  setTimeout(()=>el.style.display='none', 700);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   BUILD GESTURE GUIDE
+════════════════════════════════════════════════════════════════ */
+function buildGuide() {
+  const grid = $('guide-grid');
+  GESTURES.forEach(g=>{
+    const d = document.createElement('div');
+    d.className='g-chip'; d.dataset.g=g.name;
+    d.innerHTML=`<span class="g-chip-e">${g.emoji}</span><span class="g-chip-n">${g.name}</span>`;
+    d.setAttribute('aria-label', g.name);
+    grid.appendChild(d);
+  });
+}
+
+/* ════════════════════════════════════════════════════════════════
+   TUTORIAL
+════════════════════════════════════════════════════════════════ */
+const TUT_STEPS = [
+  {badge:'Step 1 of 3',emoji:'📷',heading:'Allow Camera Access',body:'HandSign AI needs your webcam to detect hand gestures in real time. Click "Allow" when your browser asks.'},
+  {badge:'Step 2 of 3',emoji:'🖐️',heading:'Show Your Hand',body:'Hold your hand 30–60cm from the camera. Ensure good lighting. The AI detects 21 keypoints per hand.'},
+  {badge:'Step 3 of 3',emoji:'🎮',heading:'Choose a Mode',body:'Try Free Play to explore gestures, Trainer to learn, Speed Test for reflexes, or RPS to challenge the AI!'},
+];
+
+function renderTutStep(i) {
+  const s = TUT_STEPS[i];
+  $('tut-step-badge').textContent = s.badge;
+  $('tut-emoji').textContent      = s.emoji;
+  $('tut-heading').textContent    = s.heading;
+  $('tut-body').textContent       = s.body;
+  $('tut-prev').style.display     = i>0 ? 'inline-flex' : 'none';
+  $('tut-next').textContent       = i===TUT_STEPS.length-1 ? "Let's Go! 🚀" : 'Next →';
+  $$('.tut-dot').forEach((d,j)=>d.classList.toggle('active',j===i));
+}
+
+$('tut-next').addEventListener('click',()=>{
+  if (S.tutStep < TUT_STEPS.length-1) {
+    S.tutStep++;
+    renderTutStep(S.tutStep);
+  } else {
+    $('tutorial').classList.add('hidden');
+    localStorage.setItem('hs_tut_done','1');
+  }
+});
+
+$('tut-prev').addEventListener('click',()=>{
+  if (S.tutStep > 0) { S.tutStep--; renderTutStep(S.tutStep); }
+});
+
+function initTutorial() {
+  if (localStorage.getItem('hs_tut_done')) {
+    $('tutorial').classList.add('hidden');
+  } else {
+    renderTutStep(0);
+    $('tutorial').classList.remove('hidden');
+  }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   CAMERA
+════════════════════════════════════════════════════════════════ */
+async function initCamera() {
+  setProgress(50, 'Starting camera…');
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video:{width:{ideal:1280},height:{ideal:720},facingMode:'user'}
+    });
+    videoEl.srcObject = stream;
+    await new Promise(res=>{ videoEl.onloadedmetadata = res; });
+    await videoEl.play();
+    canvasEl.width  = videoEl.videoWidth  || 640;
+    canvasEl.height = videoEl.videoHeight || 480;
+    $('cam-error').style.display = 'none';
+    setProgress(80, 'Camera ready…');
+    return true;
+  } catch(err) {
+    console.error('Camera error:', err);
+    $('cam-error').style.display = 'flex';
+    setStatus('error','Camera denied');
+    setProgress(100,'Camera error');
+    hideLoading();
+    return false;
+  }
+}
+
+async function retryCamera() {
+  $('cam-error').style.display='none';
+  const ok = await initCamera();
+  if (ok) { setStatus('ready','Live'); hideLoading(); }
+}
+
+/* ════════════════════════════════════════════════════════════════
+   MEDIAPIPE INIT
+════════════════════════════════════════════════════════════════ */
+let handsModel;
+
+async function initMediaPipe() {
+  setProgress(10, 'Loading MediaPipe…');
+  setStatus('loading','Loading');
+
+  try {
+    handsModel = new Hands({
+      locateFile: f => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${f}`
+    });
+    handsModel.setOptions({
+      maxNumHands:2, modelComplexity:1,
+      minDetectionConfidence:0.7, minTrackingConfidence:0.6
+    });
+    handsModel.onResults(onResults);
+
+    setProgress(40, 'Model loaded…');
+
+    const camOk = await initCamera();
+    if (!camOk) return;
+
+    setProgress(90, 'Launching…');
+    setStatus('ready','Live');
+    hideLoading();
+
+    processLoop();
+  } catch(err) {
+    console.error('Init error:', err);
+    setStatus('error','Error');
+    setProgress(100,'Initialization failed');
+    hideLoading();
+    toast('Failed to load MediaPipe. Check your connection.');
+  }
+}
+
+async function processLoop() {
+  if (videoEl.readyState >= 2) {
+    await handsModel.send({ image: videoEl });
+  }
+  requestAnimationFrame(processLoop);
+}
+
+/* ════════════════════════════════════════════════════════════════
+   SESSION TIMER
+════════════════════════════════════════════════════════════════ */
+setInterval(()=>{
+  if (S.activeMode==='stats') updateStats();
+  // Always update session timer
+  const s  = Math.floor((Date.now()-S.sessionStart)/1000);
+  const mm = String(Math.floor(s/60)).padStart(2,'0');
+  const ss = String(s%60).padStart(2,'0');
+  $('session-timer').textContent = `${mm}:${ss}`;
+}, 1000);
+
+/* ════════════════════════════════════════════════════════════════
    INIT
-   ================================================================= */
-buildGestureGrid();
-renderHistory();
+════════════════════════════════════════════════════════════════ */
+buildGuide();
+initParticles();
+initTutorial();
+initTrainer_first();
+
+function initTrainer_first() {
+  // Set first trainer gesture
+  const t = TRAINER_GESTURES[0];
+  $('tr-target-emoji').textContent = t.emoji;
+  $('tr-target-name').textContent  = t.name;
+}
+
 initMediaPipe();
 </script>
 </body>
