@@ -1,0 +1,1672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>HandSign AI — Real-Time Gesture Recognition</title>
+  <meta name="description" content="Real-time hand gesture recognition powered by MediaPipe and your webcam. Detect peace, thumbs up, fist, and more gestures instantly."/>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+
+  <!-- MediaPipe CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+  <style>
+    /* ============================================================
+       CSS CUSTOM PROPERTIES — Design Tokens
+       ============================================================ */
+    :root {
+      --bg-primary:    #070b14;
+      --bg-secondary:  #0d1525;
+      --bg-card:       rgba(13, 21, 37, 0.7);
+      --glass-border:  rgba(99, 179, 255, 0.12);
+      --glass-shadow:  0 8px 40px rgba(0, 0, 0, 0.5);
+
+      --neon-cyan:     #00e5ff;
+      --neon-purple:   #b44fff;
+      --neon-green:    #39ff14;
+      --neon-pink:     #ff2d7a;
+      --neon-orange:   #ff7b00;
+
+      --text-primary:  #e8f0fe;
+      --text-muted:    #7289a8;
+      --text-dim:      #3d5170;
+
+      --radius-sm:  8px;
+      --radius-md:  14px;
+      --radius-lg:  20px;
+      --radius-xl:  28px;
+
+      --transition: 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* ============================================================
+       RESET & BASE
+       ============================================================ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      font-family: 'Outfit', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      overflow-x: hidden;
+      background-image:
+        radial-gradient(ellipse 80% 60% at 20% -10%, rgba(0, 229, 255, 0.06) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 80% 110%, rgba(180, 79, 255, 0.07) 0%, transparent 60%);
+    }
+
+    /* ============================================================
+       ANIMATED BACKGROUND GRID
+       ============================================================ */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(0, 229, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(0, 229, 255, 0.03) 1px, transparent 1px);
+      background-size: 48px 48px;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    /* ============================================================
+       GLASSMORPHISM CARD MIXIN
+       ============================================================ */
+    .glass {
+      background: var(--bg-card);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: var(--glass-shadow);
+    }
+
+    /* ============================================================
+       SCROLLBAR
+       ============================================================ */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--bg-secondary); }
+    ::-webkit-scrollbar-thumb { background: var(--neon-cyan); border-radius: 3px; }
+
+    /* ============================================================
+       HEADER
+       ============================================================ */
+    header {
+      position: relative;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 18px 32px;
+      border-bottom: 1px solid var(--glass-border);
+      background: rgba(7, 11, 20, 0.85);
+      backdrop-filter: blur(20px);
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .logo-icon {
+      font-size: 2rem;
+      filter: drop-shadow(0 0 10px var(--neon-cyan));
+      animation: float 3s ease-in-out infinite;
+    }
+
+    @keyframes float {
+      0%, 100% { transform: translateY(0); }
+      50%       { transform: translateY(-5px); }
+    }
+
+    .logo-text {
+      font-size: 1.5rem;
+      font-weight: 800;
+      background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -0.5px;
+    }
+
+    .logo-sub {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-weight: 400;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+    }
+
+    .header-controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    /* ============================================================
+       BUTTONS
+       ============================================================ */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--glass-border);
+      background: rgba(255,255,255,0.04);
+      color: var(--text-primary);
+      font-family: 'Outfit', sans-serif;
+      font-size: 0.82rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: var(--transition);
+      white-space: nowrap;
+      user-select: none;
+    }
+
+    .btn:hover {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.08);
+      box-shadow: 0 0 15px rgba(0, 229, 255, 0.15);
+      transform: translateY(-1px);
+    }
+
+    .btn:active { transform: translateY(0); }
+
+    .btn.active {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.15);
+      color: var(--neon-cyan);
+    }
+
+    .btn-accent {
+      background: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple));
+      border: none;
+      color: #000;
+      font-weight: 700;
+    }
+
+    .btn-accent:hover {
+      box-shadow: 0 0 25px rgba(0, 229, 255, 0.4);
+      transform: translateY(-2px);
+    }
+
+    /* ============================================================
+       STATUS BADGE
+       ============================================================ */
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid;
+      transition: var(--transition);
+    }
+
+    .status-badge.loading {
+      border-color: var(--neon-orange);
+      color: var(--neon-orange);
+      background: rgba(255, 123, 0, 0.08);
+    }
+
+    .status-badge.ready {
+      border-color: var(--neon-green);
+      color: var(--neon-green);
+      background: rgba(57, 255, 20, 0.08);
+    }
+
+    .status-badge.error {
+      border-color: var(--neon-pink);
+      color: var(--neon-pink);
+      background: rgba(255, 45, 122, 0.08);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .status-badge.loading .status-dot {
+      animation: pulse 1s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.8); }
+    }
+
+    /* ============================================================
+       MAIN LAYOUT
+       ============================================================ */
+    main {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      grid-template-rows: auto auto;
+      gap: 20px;
+      padding: 24px 32px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* ============================================================
+       WEBCAM PANEL
+       ============================================================ */
+    .webcam-panel {
+      grid-column: 1;
+      grid-row: 1 / 3;
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .webcam-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+    }
+
+    #inputVideo {
+      position: absolute;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* mirror by default */
+    }
+
+    #outputCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: scaleX(-1);
+    }
+
+    .webcam-wrapper.mirrored #inputVideo,
+    .webcam-wrapper.mirrored #outputCanvas {
+      transform: scaleX(1);
+    }
+
+    /* Neon border glow on webcam */
+    .webcam-wrapper::after {
+      content: '';
+      position: absolute;
+      inset: -1px;
+      border-radius: inherit;
+      border: 1.5px solid;
+      border-image: linear-gradient(135deg, var(--neon-cyan), var(--neon-purple)) 1;
+      pointer-events: none;
+    }
+
+    /* Corner decorations */
+    .corner {
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      border-color: var(--neon-cyan);
+      border-style: solid;
+      z-index: 10;
+    }
+
+    .corner-tl { top: 10px; left: 10px; border-width: 2px 0 0 2px; border-radius: 4px 0 0 0; }
+    .corner-tr { top: 10px; right: 10px; border-width: 2px 2px 0 0; border-radius: 0 4px 0 0; }
+    .corner-bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; border-radius: 0 0 0 4px; }
+    .corner-br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; border-radius: 0 0 4px 0; }
+
+    /* FPS Counter */
+    .fps-badge {
+      position: absolute;
+      bottom: 14px;
+      left: 14px;
+      z-index: 20;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.6);
+      border: 1px solid var(--glass-border);
+      color: var(--neon-cyan);
+    }
+
+    /* Hand count badge */
+    .hand-count-badge {
+      position: absolute;
+      bottom: 14px;
+      right: 14px;
+      z-index: 20;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 0.7rem;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(0,0,0,0.6);
+      border: 1px solid var(--glass-border);
+      color: var(--neon-purple);
+    }
+
+    /* No camera overlay */
+    .no-camera-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background: rgba(7, 11, 20, 0.9);
+      color: var(--text-muted);
+      font-size: 0.9rem;
+      z-index: 50;
+      border-radius: inherit;
+    }
+
+    .no-camera-overlay .icon { font-size: 3rem; }
+
+    /* ============================================================
+       RIGHT PANEL — GESTURE DISPLAY
+       ============================================================ */
+    .gesture-panel {
+      grid-column: 2;
+      grid-row: 1;
+      border-radius: var(--radius-xl);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .panel-title {
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 3px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      align-self: flex-start;
+    }
+
+    /* Gesture Emoji Display */
+    .gesture-emoji-wrap {
+      position: relative;
+      width: 130px;
+      height: 130px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* SVG confidence ring */
+    .confidence-ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: rotate(-90deg);
+    }
+
+    .ring-bg {
+      fill: none;
+      stroke: rgba(255,255,255,0.05);
+      stroke-width: 4;
+    }
+
+    .ring-fg {
+      fill: none;
+      stroke: url(#ringGradient);
+      stroke-width: 4;
+      stroke-linecap: round;
+      stroke-dasharray: 345;
+      stroke-dashoffset: 345;
+      transition: stroke-dashoffset 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    .gesture-emoji {
+      font-size: 3.5rem;
+      z-index: 1;
+      transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 0 20px rgba(0, 229, 255, 0.3));
+    }
+
+    .gesture-emoji.pop {
+      animation: emojiPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+
+    @keyframes emojiPop {
+      0%   { transform: scale(0.6); }
+      60%  { transform: scale(1.2); }
+      100% { transform: scale(1); }
+    }
+
+    /* Gesture Name */
+    .gesture-name {
+      font-size: 1.6rem;
+      font-weight: 700;
+      text-align: center;
+      background: linear-gradient(135deg, #fff 0%, var(--neon-cyan) 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      min-height: 2.2rem;
+      transition: var(--transition);
+    }
+
+    /* Confidence bar */
+    .confidence-wrap {
+      width: 100%;
+    }
+
+    .confidence-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .confidence-pct {
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--neon-cyan);
+      font-weight: 600;
+    }
+
+    .confidence-bar-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255,255,255,0.05);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .confidence-bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--neon-cyan), var(--neon-purple));
+      transition: width 0.3s ease;
+      box-shadow: 0 0 8px var(--neon-cyan);
+    }
+
+    /* Gesture tags for both hands */
+    .hand-labels {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .hand-label {
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      border: 1px solid;
+    }
+
+    .hand-label.left {
+      border-color: var(--neon-cyan);
+      color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    .hand-label.right {
+      border-color: var(--neon-purple);
+      color: var(--neon-purple);
+      background: rgba(180, 79, 255, 0.08);
+    }
+
+    /* ============================================================
+       HISTORY PANEL
+       ============================================================ */
+    .history-panel {
+      grid-column: 2;
+      grid-row: 2;
+      border-radius: var(--radius-xl);
+      padding: 20px;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 14px;
+      border-radius: var(--radius-md);
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--glass-border);
+      transition: var(--transition);
+      animation: slideIn 0.3s ease;
+    }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(20px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .history-item:hover {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.04);
+    }
+
+    .history-emoji { font-size: 1.3rem; }
+
+    .history-info { flex: 1; }
+
+    .history-gesture-name {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .history-time {
+      font-size: 0.7rem;
+      color: var(--text-muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .history-conf {
+      font-size: 0.72rem;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.08);
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(0, 229, 255, 0.2);
+    }
+
+    .history-empty {
+      text-align: center;
+      color: var(--text-dim);
+      font-size: 0.82rem;
+      padding: 20px 0;
+    }
+
+    /* ============================================================
+       BOTTOM ROW — RPS GAME + GESTURE GUIDE
+       ============================================================ */
+    .bottom-row {
+      grid-column: 1 / 3;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+
+    /* ============================================================
+       ROCK PAPER SCISSORS GAME
+       ============================================================ */
+    .rps-panel {
+      border-radius: var(--radius-xl);
+      padding: 24px;
+    }
+
+    .rps-arena {
+      display: flex;
+      align-items: center;
+      justify-content: space-around;
+      margin: 20px 0;
+      gap: 16px;
+    }
+
+    .rps-player {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .rps-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    .rps-emoji-box {
+      width: 80px;
+      height: 80px;
+      border-radius: var(--radius-lg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.4rem;
+      border: 1px solid var(--glass-border);
+      background: rgba(255,255,255,0.03);
+      transition: var(--transition);
+    }
+
+    .rps-emoji-box.you { border-color: rgba(0, 229, 255, 0.3); }
+    .rps-emoji-box.ai  { border-color: rgba(180, 79, 255, 0.3); }
+
+    .rps-vs {
+      font-size: 1.1rem;
+      font-weight: 800;
+      color: var(--text-muted);
+    }
+
+    .rps-result {
+      text-align: center;
+      font-size: 1.1rem;
+      font-weight: 700;
+      min-height: 1.6rem;
+      transition: var(--transition);
+    }
+
+    .rps-result.win  { color: var(--neon-green); }
+    .rps-result.lose { color: var(--neon-pink); }
+    .rps-result.draw { color: var(--neon-orange); }
+
+    .rps-score {
+      display: flex;
+      justify-content: center;
+      gap: 24px;
+      margin-top: 8px;
+    }
+
+    .rps-score-item {
+      text-align: center;
+    }
+
+    .rps-score-val {
+      font-size: 1.6rem;
+      font-weight: 800;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .rps-score-key {
+      font-size: 0.68rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 2px;
+    }
+
+    .score-win  { color: var(--neon-green); }
+    .score-lose { color: var(--neon-pink); }
+    .score-draw { color: var(--neon-orange); }
+
+    .rps-hint {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--text-dim);
+      margin-top: 10px;
+    }
+
+    /* ============================================================
+       GESTURE REFERENCE GUIDE
+       ============================================================ */
+    .guide-panel {
+      border-radius: var(--radius-xl);
+      padding: 24px;
+    }
+
+    .gesture-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin-top: 14px;
+    }
+
+    .gesture-chip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      padding: 12px 8px;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--glass-border);
+      background: rgba(255,255,255,0.02);
+      cursor: default;
+      transition: var(--transition);
+    }
+
+    .gesture-chip:hover {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.04);
+      transform: translateY(-2px);
+    }
+
+    .gesture-chip.active-gesture {
+      border-color: var(--neon-cyan);
+      background: rgba(0, 229, 255, 0.1);
+      box-shadow: 0 0 14px rgba(0, 229, 255, 0.15);
+    }
+
+    .gesture-chip-emoji { font-size: 1.6rem; }
+
+    .gesture-chip-name {
+      font-size: 0.62rem;
+      font-weight: 600;
+      text-align: center;
+      color: var(--text-muted);
+      line-height: 1.2;
+    }
+
+    /* ============================================================
+       TOAST NOTIFICATION
+       ============================================================ */
+    #toast-container {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toast {
+      padding: 10px 20px;
+      border-radius: var(--radius-md);
+      background: rgba(13, 21, 37, 0.95);
+      border: 1px solid var(--neon-cyan);
+      color: var(--neon-cyan);
+      font-size: 0.82rem;
+      font-weight: 600;
+      backdrop-filter: blur(20px);
+      animation: toastIn 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+      box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
+    }
+
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(20px) scale(0.9); }
+      to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* ============================================================
+       RESPONSIVE
+       ============================================================ */
+    @media (max-width: 900px) {
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        padding: 16px;
+        gap: 16px;
+      }
+
+      .webcam-panel,
+      .gesture-panel,
+      .history-panel {
+        grid-column: 1;
+        grid-row: auto;
+      }
+
+      .bottom-row {
+        grid-column: 1;
+        grid-template-columns: 1fr;
+      }
+
+      header {
+        padding: 14px 18px;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+
+      .gesture-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+
+    @media (max-width: 480px) {
+      .gesture-grid { grid-template-columns: repeat(3, 1fr); }
+      .header-controls { flex-wrap: wrap; }
+      .logo-sub { display: none; }
+    }
+
+    /* ============================================================
+       LOADING SCREEN
+       ============================================================ */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      background: var(--bg-primary);
+      z-index: 9998;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 20px;
+      transition: opacity 0.6s ease;
+    }
+
+    #loading-screen.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loader-ring {
+      width: 60px;
+      height: 60px;
+      border: 3px solid rgba(0, 229, 255, 0.15);
+      border-top-color: var(--neon-cyan);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loader-text {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      font-weight: 500;
+    }
+
+    .loader-dots::after {
+      content: '';
+      animation: dots 1.5s steps(3, end) infinite;
+    }
+
+    @keyframes dots {
+      0%   { content: ''; }
+      33%  { content: '.'; }
+      66%  { content: '..'; }
+      100% { content: '...'; }
+    }
+
+    /* Screenshot flash */
+    .flash-overlay {
+      position: fixed;
+      inset: 0;
+      background: white;
+      z-index: 9997;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.05s ease;
+    }
+
+    .flash-overlay.flash {
+      opacity: 0.8;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Loading Screen -->
+<div id="loading-screen">
+  <div style="font-size:3rem; filter: drop-shadow(0 0 20px #00e5ff);">🖐️</div>
+  <div class="loader-ring"></div>
+  <div class="loader-text">Initializing HandSign AI<span class="loader-dots"></span></div>
+</div>
+
+<!-- Screenshot Flash -->
+<div class="flash-overlay" id="flashOverlay"></div>
+
+<!-- Toast Container -->
+<div id="toast-container"></div>
+
+<!-- ============================================================
+     HEADER
+     ============================================================ -->
+<header>
+  <div class="logo">
+    <span class="logo-icon">🤚</span>
+    <div>
+      <div class="logo-text">HandSign AI</div>
+      <div class="logo-sub">Real-Time Gesture Recognition</div>
+    </div>
+  </div>
+
+  <div class="header-controls">
+    <div class="status-badge loading" id="statusBadge">
+      <div class="status-dot"></div>
+      <span id="statusText">Loading</span>
+    </div>
+    <button class="btn" id="mirrorBtn" title="Flip/Mirror webcam">⟺ Mirror</button>
+    <button class="btn" id="soundBtn" title="Toggle sound effects">🔇 Sound</button>
+    <button class="btn btn-accent" id="screenshotBtn" title="Save screenshot">📸 Save</button>
+  </div>
+</header>
+
+<!-- ============================================================
+     MAIN CONTENT
+     ============================================================ -->
+<main>
+
+  <!-- ── WEBCAM PANEL ── -->
+  <div class="webcam-panel glass">
+    <div class="webcam-wrapper" id="webcamWrapper">
+      <div class="corner corner-tl"></div>
+      <div class="corner corner-tr"></div>
+      <div class="corner corner-bl"></div>
+      <div class="corner corner-br"></div>
+
+      <video id="inputVideo" autoplay muted playsinline></video>
+      <canvas id="outputCanvas"></canvas>
+
+      <div class="fps-badge" id="fpsBadge">0 FPS</div>
+      <div class="hand-count-badge" id="handCountBadge">0 Hands</div>
+
+      <!-- Shown when camera is not available -->
+      <div class="no-camera-overlay" id="noCameraOverlay" style="display:none;">
+        <span class="icon">📷</span>
+        <span>Camera access required</span>
+        <button class="btn" onclick="initCamera()">Allow Camera</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── GESTURE DISPLAY PANEL ── -->
+  <div class="gesture-panel glass">
+    <div class="panel-title">Detected Gesture</div>
+
+    <!-- Confidence Ring + Emoji -->
+    <div class="gesture-emoji-wrap">
+      <svg class="confidence-ring-svg" viewBox="0 0 120 120">
+        <defs>
+          <linearGradient id="ringGradient" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%"   stop-color="#00e5ff"/>
+            <stop offset="100%" stop-color="#b44fff"/>
+          </linearGradient>
+        </defs>
+        <circle class="ring-bg" cx="60" cy="60" r="55"/>
+        <circle class="ring-fg" id="confidenceRing" cx="60" cy="60" r="55"/>
+      </svg>
+      <span class="gesture-emoji" id="gestureEmoji">🖐️</span>
+    </div>
+
+    <div class="gesture-name" id="gestureName">Waiting for hands…</div>
+
+    <!-- Confidence Bar -->
+    <div class="confidence-wrap">
+      <div class="confidence-header">
+        <span>Confidence</span>
+        <span class="confidence-pct" id="confidencePct">0%</span>
+      </div>
+      <div class="confidence-bar-track">
+        <div class="confidence-bar-fill" id="confidenceBar" style="width:0%"></div>
+      </div>
+    </div>
+
+    <!-- Two-hand labels -->
+    <div class="hand-labels" id="handLabels"></div>
+  </div>
+
+  <!-- ── HISTORY PANEL ── -->
+  <div class="history-panel glass">
+    <div class="panel-title">Gesture History</div>
+    <div class="history-list" id="historyList">
+      <div class="history-empty">No gestures detected yet…</div>
+    </div>
+  </div>
+
+  <!-- ── BOTTOM ROW ── -->
+  <div class="bottom-row">
+
+    <!-- Rock Paper Scissors Game -->
+    <div class="rps-panel glass">
+      <div class="panel-title">🎮 Rock · Paper · Scissors</div>
+      <div style="font-size:0.78rem; color:var(--text-muted); margin-top:8px;">
+        Show ✊ Rock, 🖐️ Paper, or ✌️ Scissors — AI plays instantly!
+      </div>
+
+      <div class="rps-arena">
+        <div class="rps-player">
+          <div class="rps-label">You</div>
+          <div class="rps-emoji-box you" id="rpsYou">❓</div>
+        </div>
+        <div class="rps-vs">VS</div>
+        <div class="rps-player">
+          <div class="rps-label">AI</div>
+          <div class="rps-emoji-box ai" id="rpsAi">🤖</div>
+        </div>
+      </div>
+
+      <div class="rps-result" id="rpsResult">Show a gesture to play!</div>
+
+      <div class="rps-score">
+        <div class="rps-score-item">
+          <div class="rps-score-val score-win" id="rpsWins">0</div>
+          <div class="rps-score-key">Wins</div>
+        </div>
+        <div class="rps-score-item">
+          <div class="rps-score-val score-draw" id="rpsDraws">0</div>
+          <div class="rps-score-key">Draws</div>
+        </div>
+        <div class="rps-score-item">
+          <div class="rps-score-val score-lose" id="rpsLoss">0</div>
+          <div class="rps-score-key">Losses</div>
+        </div>
+      </div>
+      <div class="rps-hint">Hold a stable gesture for 1 second to register</div>
+    </div>
+
+    <!-- Gesture Reference Guide -->
+    <div class="guide-panel glass">
+      <div class="panel-title">Gesture Reference</div>
+      <div class="gesture-grid" id="gestureGrid">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+  </div><!-- /bottom-row -->
+
+</main>
+
+<!-- ============================================================
+     JAVASCRIPT
+     ============================================================ -->
+<script>
+/* =================================================================
+   CONSTANTS & STATE
+   ================================================================= */
+const GESTURES = [
+  { name: 'Open Hand',   emoji: '🖐️', rps: 'paper'    },
+  { name: 'Fist',        emoji: '✊', rps: 'rock'     },
+  { name: 'Peace',       emoji: '✌️', rps: 'scissors' },
+  { name: 'Thumbs Up',   emoji: '👍', rps: null       },
+  { name: 'Thumbs Down', emoji: '👎', rps: null       },
+  { name: 'Pointing',    emoji: '☝️', rps: null       },
+  { name: 'Call Me',     emoji: '🤙', rps: null       },
+  { name: 'No Gesture',  emoji: '❓', rps: null       },
+];
+
+const RPS_CHOICES = ['rock', 'paper', 'scissors'];
+const RPS_EMOJIS  = { rock: '✊', paper: '🖐️', scissors: '✌️' };
+
+let state = {
+  mirrored:         false,
+  soundEnabled:     false,
+  gestureHistory:   [],
+  maxHistory:       5,
+  currentGesture:   null,
+  confidence:       0,
+  fps:              0,
+  lastFrameTime:    0,
+  frameCount:       0,
+  fpsUpdateInterval: 0,
+  handsDetected:    0,
+  // RPS
+  rpsScore:         { wins: 0, draws: 0, loss: 0 },
+  rpsLastGesture:   null,
+  rpsHoldStart:     null,
+  rpsHoldDuration:  1000, // ms to hold gesture before playing
+  rpsPlayed:        false,
+  // Audio context
+  audioCtx:         null,
+  // Debounce for history
+  lastHistoryGesture: null,
+  lastHistoryTime:    0,
+  historyDebounce:    1500,
+};
+
+/* =================================================================
+   DOM REFS
+   ================================================================= */
+const $ = (id) => document.getElementById(id);
+const videoEl      = $('inputVideo');
+const canvasEl     = $('outputCanvas');
+const ctx          = canvasEl.getContext('2d');
+const statusBadge  = $('statusBadge');
+const statusText   = $('statusText');
+const gestureEmoji = $('gestureEmoji');
+const gestureName  = $('gestureName');
+const confBar      = $('confidenceBar');
+const confPct      = $('confidencePct');
+const confRing     = $('confidenceRing');
+const fpsBadge     = $('fpsBadge');
+const handCountBadge = $('handCountBadge');
+const historyList  = $('historyList');
+const handLabels   = $('handLabels');
+const rpsYou       = $('rpsYou');
+const rpsAi        = $('rpsAi');
+const rpsResult    = $('rpsResult');
+const rpsWins      = $('rpsWins');
+const rpsDraws     = $('rpsDraws');
+const rpsLoss      = $('rpsLoss');
+const mirrorBtn    = $('mirrorBtn');
+const soundBtn     = $('soundBtn');
+const screenshotBtn= $('screenshotBtn');
+const webcamWrapper= $('webcamWrapper');
+const flashOverlay = $('flashOverlay');
+const loadingScreen= $('loading-screen');
+
+/* =================================================================
+   GESTURE REFERENCE GRID
+   ================================================================= */
+function buildGestureGrid() {
+  const grid = $('gestureGrid');
+  GESTURES.filter(g => g.name !== 'No Gesture').forEach(g => {
+    const chip = document.createElement('div');
+    chip.className = 'gesture-chip';
+    chip.dataset.gesture = g.name;
+    chip.innerHTML = `
+      <span class="gesture-chip-emoji">${g.emoji}</span>
+      <span class="gesture-chip-name">${g.name}</span>
+    `;
+    grid.appendChild(chip);
+  });
+}
+
+/* =================================================================
+   FINGER EXTENSION LOGIC
+   Landmark indices (MediaPipe Hands):
+   Wrist: 0 | Thumb: 1-4 | Index: 5-8 | Middle: 9-12
+   Ring: 13-16 | Pinky: 17-20
+   ================================================================= */
+function getFingerStates(lm) {
+  // For each non-thumb finger: tip.y < pip.y means extended (tip is above pip)
+  const indexUp  = lm[8].y  < lm[6].y;
+  const middleUp = lm[12].y < lm[10].y;
+  const ringUp   = lm[16].y < lm[14].y;
+  const pinkyUp  = lm[20].y < lm[18].y;
+
+  // Thumb: use distance from thumb tip to index MCP as a heuristic
+  const thumbTip  = lm[4];
+  const indexMcp  = lm[5];
+  const thumbDist = Math.hypot(thumbTip.x - indexMcp.x, thumbTip.y - indexMcp.y);
+  const thumbUp   = thumbDist > 0.10;
+
+  return { thumbUp, indexUp, middleUp, ringUp, pinkyUp };
+}
+
+function recognizeGesture(lm) {
+  const { thumbUp, indexUp, middleUp, ringUp, pinkyUp } = getFingerStates(lm);
+
+  const wrist  = lm[0];
+  const midMcp = lm[9];
+
+  // Is the hand held upright? (wrist below middle-knuckle)
+  const handUpright = wrist.y > midMcp.y;
+
+  // — Open Hand: all 5 extended
+  if (thumbUp && indexUp && middleUp && ringUp && pinkyUp)
+    return { name: 'Open Hand', emoji: '🖐️', confidence: 0.95 };
+
+  // — Fist: none extended
+  if (!thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp)
+    return { name: 'Fist', emoji: '✊', confidence: 0.92 };
+
+  // — Peace: index + middle up
+  if (indexUp && middleUp && !ringUp && !pinkyUp)
+    return { name: 'Peace', emoji: '✌️', confidence: 0.93 };
+
+  // — Thumbs Up / Down: only thumb extended
+  if (thumbUp && !indexUp && !middleUp && !ringUp && !pinkyUp)
+    return handUpright
+      ? { name: 'Thumbs Up',   emoji: '👍', confidence: 0.91 }
+      : { name: 'Thumbs Down', emoji: '👎', confidence: 0.88 };
+
+  // — Pointing Up: only index extended
+  if (!thumbUp && indexUp && !middleUp && !ringUp && !pinkyUp)
+    return { name: 'Pointing', emoji: '☝️', confidence: 0.90 };
+
+  // — Call Me: thumb + pinky extended
+  if (thumbUp && !indexUp && !middleUp && !ringUp && pinkyUp)
+    return { name: 'Call Me', emoji: '🤙', confidence: 0.89 };
+
+  return { name: 'No Gesture', emoji: '❓', confidence: 0.40 };
+}
+
+/* =================================================================
+   WEB AUDIO API — SOUND EFFECTS
+   ================================================================= */
+function initAudio() {
+  if (!state.audioCtx) {
+    state.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+}
+
+/**
+ * Play a short synthesized tone.
+ * @param {number} freq  - Frequency in Hz
+ * @param {string} type  - Oscillator type: 'sine'|'square'|'triangle'|'sawtooth'
+ * @param {number} dur   - Duration in seconds
+ * @param {number} vol   - Gain (0–1)
+ */
+function playTone(freq, type = 'sine', dur = 0.12, vol = 0.2) {
+  if (!state.soundEnabled || !state.audioCtx) return;
+  try {
+    const osc  = state.audioCtx.createOscillator();
+    const gain = state.audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(state.audioCtx.destination);
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, state.audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, state.audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + dur);
+    osc.start();
+    osc.stop(state.audioCtx.currentTime + dur);
+  } catch(e) {}
+}
+
+const GESTURE_SOUNDS = {
+  'Open Hand':   () => playTone(523, 'sine',     0.15),
+  'Fist':        () => playTone(130, 'sawtooth',  0.1, 0.15),
+  'Peace':       () => { playTone(523, 'sine', 0.08); setTimeout(() => playTone(659, 'sine', 0.08), 90); },
+  'Thumbs Up':   () => { playTone(440, 'sine', 0.08); setTimeout(() => playTone(880, 'sine', 0.12), 80); },
+  'Thumbs Down': () => { playTone(440, 'sine', 0.08); setTimeout(() => playTone(220, 'sine', 0.12), 80); },
+  'Pointing':    () => playTone(660, 'triangle', 0.12),
+  'Call Me':     () => { [440,480,440].forEach((f,i) => setTimeout(() => playTone(f,'sine',0.08,0.15), i*80)); },
+};
+
+/* =================================================================
+   UI UPDATE — GESTURE DISPLAY
+   ================================================================= */
+let lastDisplayedGesture = '';
+
+function updateGestureDisplay(gesture, confidence) {
+  // Update emoji with pop animation if gesture changed
+  if (gesture.name !== lastDisplayedGesture) {
+    gestureEmoji.classList.remove('pop');
+    void gestureEmoji.offsetWidth; // reflow
+    gestureEmoji.classList.add('pop');
+    lastDisplayedGesture = gesture.name;
+
+    // Play sound
+    if (GESTURE_SOUNDS[gesture.name]) GESTURE_SOUNDS[gesture.name]();
+
+    // Highlight reference grid
+    document.querySelectorAll('.gesture-chip').forEach(el => {
+      el.classList.toggle('active-gesture', el.dataset.gesture === gesture.name);
+    });
+  }
+
+  gestureEmoji.textContent = gesture.emoji;
+  gestureName.textContent = gesture.name === 'No Gesture' ? 'Waiting for hands…' : gesture.name;
+
+  // Confidence metrics
+  const pct = Math.round(confidence * 100);
+  confBar.style.width = pct + '%';
+  confPct.textContent = pct + '%';
+
+  // SVG ring (circumference ≈ 2πr = 2π×55 ≈ 345.4)
+  const ringCircumference = 345.4;
+  confRing.style.strokeDashoffset = ringCircumference * (1 - confidence);
+}
+
+/* =================================================================
+   GESTURE HISTORY
+   ================================================================= */
+function addToHistory(gesture, confidence) {
+  if (gesture.name === 'No Gesture') return;
+  const now = Date.now();
+
+  // Debounce — don't add same gesture repeatedly
+  if (gesture.name === state.lastHistoryGesture && (now - state.lastHistoryTime) < state.historyDebounce) return;
+
+  state.lastHistoryGesture = gesture.name;
+  state.lastHistoryTime    = now;
+
+  const entry = {
+    gesture,
+    confidence,
+    time: new Date().toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' }),
+  };
+
+  state.gestureHistory.unshift(entry);
+  if (state.gestureHistory.length > state.maxHistory) state.gestureHistory.pop();
+
+  renderHistory();
+}
+
+function renderHistory() {
+  if (state.gestureHistory.length === 0) {
+    historyList.innerHTML = '<div class="history-empty">No gestures detected yet…</div>';
+    return;
+  }
+
+  historyList.innerHTML = state.gestureHistory.map((e, i) => `
+    <div class="history-item" style="opacity:${1 - i * 0.15}">
+      <span class="history-emoji">${e.gesture.emoji}</span>
+      <div class="history-info">
+        <div class="history-gesture-name">${e.gesture.name}</div>
+        <div class="history-time">${e.time}</div>
+      </div>
+      <span class="history-conf">${Math.round(e.confidence * 100)}%</span>
+    </div>
+  `).join('');
+}
+
+/* =================================================================
+   ROCK PAPER SCISSORS GAME
+   ================================================================= */
+function updateRPS(gestureName) {
+  const RPS_MAP = { 'Fist': 'rock', 'Open Hand': 'paper', 'Peace': 'scissors' };
+  const choice  = RPS_MAP[gestureName];
+
+  if (!choice) {
+    // Not an RPS gesture
+    if (state.rpsHoldStart !== null) {
+      state.rpsHoldStart = null;
+      state.rpsPlayed    = false;
+    }
+    return;
+  }
+
+  const now = Date.now();
+
+  // Track hold duration
+  if (choice !== state.rpsLastGesture) {
+    state.rpsLastGesture = choice;
+    state.rpsHoldStart   = now;
+    state.rpsPlayed      = false;
+    rpsYou.textContent   = RPS_EMOJIS[choice] + '?';
+    return;
+  }
+
+  // Already played this round
+  if (state.rpsPlayed) return;
+
+  // Check if held long enough
+  if (now - state.rpsHoldStart < state.rpsHoldDuration) {
+    const pct = Math.min(100, Math.round(((now - state.rpsHoldStart) / state.rpsHoldDuration) * 100));
+    rpsYou.textContent = RPS_EMOJIS[choice] + `\n${pct}%`;
+    return;
+  }
+
+  // Play round!
+  state.rpsPlayed = true;
+  const aiChoice  = RPS_CHOICES[Math.floor(Math.random() * 3)];
+
+  rpsYou.textContent = RPS_EMOJIS[choice];
+  rpsAi.textContent  = RPS_EMOJIS[aiChoice];
+
+  let result, cls;
+  if (choice === aiChoice) {
+    result = "It's a Draw! 🤝";  cls = 'draw'; state.rpsScore.draws++;
+    playTone(330, 'sine', 0.2);
+  } else if (
+    (choice === 'rock'     && aiChoice === 'scissors') ||
+    (choice === 'scissors' && aiChoice === 'paper')    ||
+    (choice === 'paper'    && aiChoice === 'rock')
+  ) {
+    result = "You Win! 🎉";  cls = 'win'; state.rpsScore.wins++;
+    playTone(880, 'sine', 0.25, 0.3);
+  } else {
+    result = "AI Wins! 🤖";  cls = 'lose'; state.rpsScore.loss++;
+    playTone(110, 'sawtooth', 0.2, 0.2);
+  }
+
+  rpsResult.textContent = result;
+  rpsResult.className = `rps-result ${cls}`;
+  rpsWins.textContent  = state.rpsScore.wins;
+  rpsDraws.textContent = state.rpsScore.draws;
+  rpsLoss.textContent  = state.rpsScore.loss;
+
+  // Reset for next round after 2.5s
+  setTimeout(() => {
+    state.rpsLastGesture = null;
+    state.rpsHoldStart   = null;
+    state.rpsPlayed      = false;
+    rpsYou.textContent   = '❓';
+    rpsAi.textContent    = '🤖';
+    rpsResult.textContent = 'Show a gesture to play!';
+    rpsResult.className   = 'rps-result';
+  }, 2500);
+}
+
+/* =================================================================
+   FPS COUNTER
+   ================================================================= */
+function updateFPS() {
+  state.frameCount++;
+  const now  = performance.now();
+  const diff = now - state.fpsUpdateInterval;
+  if (diff >= 1000) {
+    state.fps = Math.round(state.frameCount / (diff / 1000));
+    state.frameCount = 0;
+    state.fpsUpdateInterval = now;
+    fpsBadge.textContent = `${state.fps} FPS`;
+  }
+}
+
+/* =================================================================
+   TOAST NOTIFICATIONS
+   ================================================================= */
+function toast(msg, dur = 2500) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.textContent = msg;
+  $('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), dur);
+}
+
+/* =================================================================
+   SCREENSHOT CAPTURE
+   ================================================================= */
+function takeScreenshot() {
+  // Flash effect
+  flashOverlay.classList.add('flash');
+  setTimeout(() => flashOverlay.classList.remove('flash'), 200);
+
+  // Create composite canvas (video + overlay)
+  const snap = document.createElement('canvas');
+  snap.width  = videoEl.videoWidth  || 640;
+  snap.height = videoEl.videoHeight || 480;
+  const sc = snap.getContext('2d');
+
+  if (!state.mirrored) sc.scale(-1, 1), sc.translate(-snap.width, 0);
+  sc.drawImage(videoEl, 0, 0, snap.width, snap.height);
+  if (!state.mirrored) sc.setTransform(1,0,0,1,0,0); // reset
+
+  // Draw gesture overlay canvas
+  sc.drawImage(canvasEl, 0, 0, snap.width, snap.height);
+
+  // Watermark
+  sc.font = 'bold 18px Outfit, sans-serif';
+  sc.fillStyle = 'rgba(255,255,255,0.8)';
+  sc.fillText('🤚 HandSign AI', 14, snap.height - 14);
+
+  const link = document.createElement('a');
+  link.download = `handsign-${Date.now()}.png`;
+  link.href = snap.toDataURL('image/png');
+  link.click();
+
+  playTone(880, 'triangle', 0.1);
+  toast('📸 Screenshot saved!');
+}
+
+/* =================================================================
+   MEDIAPIPE HANDS SETUP
+   ================================================================= */
+let handsModel;
+
+async function initMediaPipe() {
+  setStatus('loading', 'Loading model…');
+  try {
+    handsModel = new Hands({
+      locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`,
+    });
+
+    handsModel.setOptions({
+      maxNumHands:           2,
+      modelComplexity:       1,
+      minDetectionConfidence: 0.7,
+      minTrackingConfidence:  0.6,
+    });
+
+    handsModel.onResults(onResults);
+
+    setStatus('loading', 'Starting camera…');
+    await initCamera();
+  } catch (err) {
+    console.error('MediaPipe init error:', err);
+    setStatus('error', 'Error loading model');
+    $('noCameraOverlay').style.display = 'flex';
+  }
+}
+
+async function initCamera() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: 'user' },
+    });
+    videoEl.srcObject = stream;
+
+    await new Promise(res => { videoEl.onloadedmetadata = res; });
+    await videoEl.play();
+
+    canvasEl.width  = videoEl.videoWidth;
+    canvasEl.height = videoEl.videoHeight;
+
+    $('noCameraOverlay').style.display = 'none';
+    setStatus('ready', 'Live');
+    hideLoadingScreen();
+    processLoop();
+  } catch (err) {
+    console.error('Camera error:', err);
+    setStatus('error', 'Camera denied');
+    $('noCameraOverlay').style.display = 'flex';
+    hideLoadingScreen();
+  }
+}
+
+/* =================================================================
+   FRAME PROCESSING LOOP
+   ================================================================= */
+async function processLoop() {
+  await handsModel.send({ image: videoEl });
+  updateFPS();
+  requestAnimationFrame(processLoop);
+}
+
+/* =================================================================
+   MEDIAPIPE RESULTS CALLBACK
+   ================================================================= */
+function onResults(results) {
+  // Resize canvas to match video
+  if (canvasEl.width !== videoEl.videoWidth || canvasEl.height !== videoEl.videoHeight) {
+    canvasEl.width  = videoEl.videoWidth;
+    canvasEl.height = videoEl.videoHeight;
+  }
+
+  ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+
+  const hands = results.multiHandLandmarks || [];
+  state.handsDetected = hands.length;
+  handCountBadge.textContent = `${hands.length} Hand${hands.length !== 1 ? 's' : ''}`;
+
+  if (hands.length === 0) {
+    updateGestureDisplay({ name: 'No Gesture', emoji: '❓' }, 0);
+    handLabels.innerHTML = '';
+    return;
+  }
+
+  const handGestures = [];
+  const handedness   = results.multiHandedness || [];
+
+  hands.forEach((landmarks, i) => {
+    // Draw connections
+    drawConnectors(ctx, landmarks, HAND_CONNECTIONS, {
+      color: 'rgba(0,229,255,0.5)',
+      lineWidth: 2,
+    });
+
+    // Draw landmarks
+    drawLandmarks(ctx, landmarks, {
+      color:     '#00e5ff',
+      fillColor: 'rgba(180,79,255,0.8)',
+      lineWidth: 1,
+      radius:    4,
+    });
+
+    // Highlight finger tips
+    [4, 8, 12, 16, 20].forEach(idx => {
+      const lm = landmarks[idx];
+      const x  = lm.x * canvasEl.width;
+      const y  = lm.y * canvasEl.height;
+
+      ctx.beginPath();
+      ctx.arc(x, y, 8, 0, Math.PI * 2);
+      ctx.fillStyle   = 'rgba(0,229,255,0.3)';
+      ctx.strokeStyle = '#00e5ff';
+      ctx.lineWidth   = 2;
+      ctx.fill();
+      ctx.stroke();
+      ctx.closePath();
+    });
+
+    const gesture = recognizeGesture(landmarks);
+    gesture.handLabel = handedness[i]?.label || 'Unknown';
+    handGestures.push(gesture);
+  });
+
+  // Primary gesture = highest confidence
+  handGestures.sort((a, b) => b.confidence - a.confidence);
+  const primary = handGestures[0];
+
+  updateGestureDisplay(primary, primary.confidence);
+  addToHistory(primary, primary.confidence);
+  updateRPS(primary.name);
+
+  // Multi-hand labels
+  handLabels.innerHTML = handGestures.map(g => `
+    <div class="hand-label ${g.handLabel === 'Left' ? 'left' : 'right'}">
+      ${g.emoji} ${g.handLabel}: ${g.name}
+    </div>
+  `).join('');
+}
+
+/* =================================================================
+   STATUS BADGE
+   ================================================================= */
+function setStatus(type, text) {
+  statusBadge.className = `status-badge ${type}`;
+  statusText.textContent = text;
+}
+
+function hideLoadingScreen() {
+  loadingScreen.classList.add('hidden');
+  setTimeout(() => loadingScreen.style.display = 'none', 700);
+}
+
+/* =================================================================
+   CONTROLS
+   ================================================================= */
+// Mirror toggle
+mirrorBtn.addEventListener('click', () => {
+  state.mirrored = !state.mirrored;
+  webcamWrapper.classList.toggle('mirrored', state.mirrored);
+  mirrorBtn.classList.toggle('active', state.mirrored);
+  toast(state.mirrored ? '↔ Mirror OFF' : '↔ Mirror ON');
+});
+
+// Sound toggle
+soundBtn.addEventListener('click', () => {
+  initAudio();
+  state.soundEnabled = !state.soundEnabled;
+  soundBtn.textContent = state.soundEnabled ? '🔊 Sound' : '🔇 Sound';
+  soundBtn.classList.toggle('active', state.soundEnabled);
+  if (state.soundEnabled) playTone(440, 'sine', 0.15);
+  toast(state.soundEnabled ? '🔊 Sound enabled' : '🔇 Sound disabled');
+});
+
+// Screenshot
+screenshotBtn.addEventListener('click', takeScreenshot);
+
+/* =================================================================
+   KEYBOARD SHORTCUTS
+   ================================================================= */
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'm' || e.key === 'M') mirrorBtn.click();
+  if (e.key === 's' || e.key === 'S') soundBtn.click();
+  if (e.key === 'p' || e.key === 'P') screenshotBtn.click();
+});
+
+/* =================================================================
+   INIT
+   ================================================================= */
+buildGestureGrid();
+renderHistory();
+initMediaPipe();
+</script>
+</body>
+</html>
